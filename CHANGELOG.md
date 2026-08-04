@@ -4,6 +4,20 @@ All notable changes to toMarkdownMCP.
 
 ## Unreleased
 
+### Added — GUI: drop into notes and link localization
+
+- **Drop into notes**: Drag files, images, or URLs into the note editor to add content. Image files are instantly embedded into the vault's attachment folder; other files and URLs show a four-action dialog (Copy into vault & link / Link original location / Convert to new linked note / Convert inline, with oversized content requiring confirmation). Multi-file drops apply a single action to all files. Safari/browser image drags download and embed, with a link fallback if offline.
+- **Link localization**: Right-click external links or remote images in the reader to "Store in vault" (download and rewrite the link) or "Convert to markdown note" (create an Imports/ note and rewrite as a wikilink). Palette command "Localize External Links…" scans the entire note for external targets, lists them with per-item actions (images default to Store, links default to Skip), and processes sequentially with failure tolerance.
+
+## v0.3.0 — 2026-08-04
+
+Rebuilds the two web-ingestion paths. **This release changes default
+behaviour**: a URL now converts as HTML instead of being wrapped in a code
+fence, `script`/`style` text is stripped, and relative links are made absolute.
+Each is controllable by a new optional parameter, but callers relying on the
+old output will see different results — hence the minor bump rather than a
+patch.
+
 ### Fixed — web ingestion: `convert_from_source` and `browser_open_url`
 
 **`convert_from_source` now reads bytes, not text, and detects the format from
@@ -101,11 +115,6 @@ converter from the file extension alone.
 - The global session lock is released before navigating, so a concurrent library
   caller can close a session while a slow page is still loading. (The MCP stdio
   server handles requests sequentially, so this matters only to embedders.)
-
-### Added — GUI: drop into notes and link localization
-
-- **Drop into notes**: Drag files, images, or URLs into the note editor to add content. Image files are instantly embedded into the vault's attachment folder; other files and URLs show a four-action dialog (Copy into vault & link / Link original location / Convert to new linked note / Convert inline, with oversized content requiring confirmation). Multi-file drops apply a single action to all files. Safari/browser image drags download and embed, with a link fallback if offline.
-- **Link localization**: Right-click external links or remote images in the reader to "Store in vault" (download and rewrite the link) or "Convert to markdown note" (create an Imports/ note and rewrite as a wikilink). Palette command "Localize External Links…" scans the entire note for external targets, lists them with per-item actions (images default to Store, links default to Skip), and processes sequentially with failure tolerance.
 
 ## gui-v0.3.0 — 2026-07-18 (GUI-only release)
 
