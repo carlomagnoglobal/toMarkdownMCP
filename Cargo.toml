@@ -32,8 +32,14 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 reqwest = "0.11"
 url = "2"
+encoding_rs = "0.8"
 html2md = "0.2"
-scraper = "0.17"
+# `deterministic` stores element attributes in an IndexMap instead of a
+# HashMap, so re-serializing a document (html_converter's body round-trip)
+# preserves source attribute order. Without it, Rust's per-process HashMap seed
+# reorders attributes on every run and converting the same page twice produces
+# a spurious diff.
+scraper = { version = "0.17", features = ["deterministic"] }
 mime_guess = "2"
 plist = "1"
 pdf-extract = "0.7"

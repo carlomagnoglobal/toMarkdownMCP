@@ -129,7 +129,7 @@
       "name": "convert_text"
     },
     {
-      "description": "Convert code or HTML from various sources (file, URL, stdin) to Markdown",
+      "description": "Convert code, HTML, or a saved web archive from any source (file, URL, stdin) to Markdown. Web pages fetched by URL are converted as HTML — script/style text is stripped and relative links are made absolute. Supports HTML/HTM/XHTML, MHTML/MHT (MIME archives saved by Chrome/Edge), .webarchive (Safari), and RSS/Atom feeds, detected from the content type and content itself rather than the file extension alone. For JavaScript-rendered or login-gated pages use browser_open_url instead.",
       "inputSchema": {
         "properties": {
           "add_line_numbers": {
@@ -178,7 +178,7 @@
             "type": "boolean"
           },
           "file_type": {
-            "description": "Optional: specify code language (auto-detected from file extension if omitted)",
+            "description": "Optional: force the format — a code language, or 'html'/'mhtml'/'webarchive'/'rss' to override auto-detection",
             "type": "string"
           },
           "generate_toc": {
@@ -191,6 +191,16 @@
             "description": "Image output format: 'link' (external URLs), 'skip' (remove), or 'embed' (base64, default: 'link')",
             "type": "string"
           },
+          "include_resource_manifest": {
+            "default": false,
+            "description": "For MHTML/webarchive sources, prepend a table of the archived sub-resources (default: false)",
+            "type": "boolean"
+          },
+          "max_bytes": {
+            "default": 10485760,
+            "description": "Maximum source size in bytes; larger sources are refused (default: 10485760)",
+            "type": "integer"
+          },
           "preserve_comments": {
             "default": false,
             "description": "Preserve HTML comments in output (default: false)",
@@ -201,9 +211,24 @@
             "description": "Preserve CSS styling hints as HTML comments (default: false)",
             "type": "boolean"
           },
+          "resolve_relative_urls": {
+            "default": true,
+            "description": "Rewrite relative links and images to absolute URLs using the document's own address (default: true)",
+            "type": "boolean"
+          },
           "source": {
             "description": "Source: file path, URL (http://...), or '-' for stdin",
             "type": "string"
+          },
+          "strip_scripts": {
+            "default": true,
+            "description": "Remove script/style/noscript/template elements so their text does not leak into the Markdown (default: true)",
+            "type": "boolean"
+          },
+          "timeout_seconds": {
+            "default": 30,
+            "description": "HTTP request timeout when source is a URL (default: 30)",
+            "type": "integer"
           },
           "title": {
             "description": "Optional: title for the markdown document",
@@ -213,6 +238,10 @@
             "default": 3,
             "description": "Maximum heading level to include in TOC (1-6, default: 3)",
             "type": "integer"
+          },
+          "user_agent": {
+            "description": "Optional custom User-Agent for URL fetches (some sites reject the default)",
+            "type": "string"
           }
         },
         "required": [
@@ -1040,7 +1069,7 @@
       "name": "summarize_document"
     },
     {
-      "description": "Mine Q:/A: lines and '?'-terminated headings into {question, answer, source} pairs \u2014 flashcards, eval sets, or RAG ground-truth. Dual output.",
+      "description": "Mine Q:/A: lines and '?'-terminated headings into {question, answer, source} pairs — flashcards, eval sets, or RAG ground-truth. Dual output.",
       "inputSchema": {
         "properties": {
           "content": {
@@ -1090,7 +1119,7 @@
       "name": "extract_entities"
     },
     {
-      "description": "Flagship 'second brain' export: one JSON artifact bundling summary, outline, tags, keywords, stats, and RAG chunks for a document \u2014 a single object an AI agent or vector DB can ingest to 'know' the note. Always JSON.",
+      "description": "Flagship 'second brain' export: one JSON artifact bundling summary, outline, tags, keywords, stats, and RAG chunks for a document — a single object an AI agent or vector DB can ingest to 'know' the note. Always JSON.",
       "inputSchema": {
         "properties": {
           "content": {
@@ -1487,13 +1516,37 @@
       "name": "ai_classify"
     },
     {
-      "description": "Open a URL in a real Chromium browser (executes JavaScript, keeps cookies/session). Headless by default; set visible=true to show the window so a human can solve CAPTCHAs, log in, or dismiss banners. The session stays open across tool calls \u2014 follow up with browser_capture_markdown to convert the rendered page, and browser_close when done.",
+      "description": "Open a URL in a real Chromium browser (executes JavaScript, keeps cookies/session). Headless by default; set visible=true to show the window so a human can solve CAPTCHAs, log in, or dismiss banners. The session stays open across tool calls — follow up with browser_capture_markdown to convert the rendered page, and browser_close when done.",
       "inputSchema": {
         "properties": {
+          "extra_headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Extra HTTP headers to send with every request (e.g. Authorization, Cookie)",
+            "type": "object"
+          },
+          "locale": {
+            "description": "Override the browser locale, e.g. 'en-US' or 'de-DE'",
+            "type": "string"
+          },
+          "profile_dir": {
+            "description": "Reuse a persistent Chrome profile directory so cookies and logins survive between sessions (default: a fresh throwaway profile). The directory is not deleted on browser_close.",
+            "type": "string"
+          },
+          "stealth": {
+            "default": false,
+            "description": "Mask automation fingerprints such as navigator.webdriver, which most bot checks inspect (default: false)",
+            "type": "boolean"
+          },
           "timeout_seconds": {
             "default": 30,
             "description": "Navigation timeout in seconds (default: 30)",
             "type": "integer"
+          },
+          "timezone": {
+            "description": "Override the browser timezone, e.g. 'Europe/Madrid'",
+            "type": "string"
           },
           "url": {
             "description": "URL to open (http:// or https://)",
@@ -1503,15 +1556,40 @@
             "description": "Optional custom User-Agent string",
             "type": "string"
           },
+          "viewport_height": {
+            "default": 900,
+            "description": "Browser viewport height in pixels (default: 900)",
+            "type": "integer"
+          },
+          "viewport_width": {
+            "default": 1440,
+            "description": "Browser viewport width in pixels (default: 1440; narrow viewports make sites serve mobile layouts)",
+            "type": "integer"
+          },
           "visible": {
             "default": false,
             "description": "Show the browser window for human interaction (default: false = headless)",
             "type": "boolean"
           },
+          "wait_for_selector": {
+            "description": "CSS selector to wait for before returning; implies wait_until='selector'",
+            "type": "string"
+          },
           "wait_seconds": {
             "default": 0,
-            "description": "Extra seconds to wait after page load for JS-rendered content to settle (default: 0)",
+            "description": "Extra seconds to wait after the wait condition is met (default: 0)",
             "type": "integer"
+          },
+          "wait_until": {
+            "default": "load",
+            "description": "When navigation is considered finished: 'load' (default), 'domcontentloaded' (faster), 'networkidle' (best for single-page apps that fetch content after load), or 'selector' (wait for wait_for_selector to match)",
+            "enum": [
+              "load",
+              "domcontentloaded",
+              "networkidle",
+              "selector"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -1522,7 +1600,7 @@
       "name": "browser_open_url"
     },
     {
-      "description": "Capture the rendered HTML of the page currently open in the browser session (after any human interaction) and convert it to Markdown. Optionally pass a url to navigate first \u2014 with no prior session this opens a headless browser, so JS-heavy pages can be converted in a single call. Supports the same HTML processing options as convert_from_source.",
+      "description": "Capture the rendered HTML of the page currently open in the browser session (after any human interaction) and convert it to Markdown. Optionally pass a url to navigate first — with no prior session this opens a headless browser, so JS-heavy pages can be converted in a single call. Supports the same HTML processing options as convert_from_source.",
       "inputSchema": {
         "properties": {
           "analyze_headings": {
@@ -1580,6 +1658,11 @@
             "description": "Preserve CSS styling hints as HTML comments (default: false)",
             "type": "boolean"
           },
+          "resolve_relative_urls": {
+            "default": true,
+            "description": "Rewrite relative links and images to absolute URLs using the page's address (default: true)",
+            "type": "boolean"
+          },
           "timeout_seconds": {
             "default": 30,
             "description": "Navigation timeout in seconds when url is given (default: 30)",
@@ -1594,10 +1677,25 @@
             "description": "Optional URL to navigate to before capturing (opens a headless session if none exists)",
             "type": "string"
           },
+          "wait_for_selector": {
+            "description": "CSS selector to wait for before capturing; implies wait_until='selector'",
+            "type": "string"
+          },
           "wait_seconds": {
             "default": 0,
             "description": "Extra seconds to wait after navigation before capturing (default: 0)",
             "type": "integer"
+          },
+          "wait_until": {
+            "default": "load",
+            "description": "When navigation is considered finished when url is given (default: load). Use 'networkidle' for single-page apps.",
+            "enum": [
+              "load",
+              "domcontentloaded",
+              "networkidle",
+              "selector"
+            ],
+            "type": "string"
           }
         },
         "type": "object"
@@ -1686,7 +1784,7 @@
       "name": "obsidian_resolve_link"
     },
     {
-      "description": "List all inbound wikilinks to a note \u2014 including alias, heading, block, and embed forms \u2014 with the linking note and the source line as context.",
+      "description": "List all inbound wikilinks to a note — including alias, heading, block, and embed forms — with the linking note and the source line as context.",
       "inputSchema": {
         "properties": {
           "note": {
@@ -1742,7 +1840,7 @@
       "name": "obsidian_search"
     },
     {
-      "description": "List checkbox tasks across the vault or one note, with all states ([ ] open, [x] done, [/] in progress, [-] cancelled, [>] forwarded, ...), nesting depth, #tags, and Tasks-plugin dates (\ud83d\udcc5 due, \u2705 done, \u23f3 scheduled, \ud83d\udeeb start, \ud83d\udd01 recurrence).",
+      "description": "List checkbox tasks across the vault or one note, with all states ([ ] open, [x] done, [/] in progress, [-] cancelled, [>] forwarded, ...), nesting depth, #tags, and Tasks-plugin dates (📅 due, ✅ done, ⏳ scheduled, 🛫 start, 🔁 recurrence).",
       "inputSchema": {
         "properties": {
           "note": {
@@ -1805,7 +1903,7 @@
       "name": "obsidian_create_note_from_template"
     },
     {
-      "description": "Rename or move a note and rewrite every inbound wikilink (preserving |alias, #heading, and #^block fragments), like Obsidian's own rename. dry_run defaults to true \u2014 pass dry_run=false to apply.",
+      "description": "Rename or move a note and rewrite every inbound wikilink (preserving |alias, #heading, and #^block fragments), like Obsidian's own rename. dry_run defaults to true — pass dry_run=false to apply.",
       "inputSchema": {
         "properties": {
           "dry_run": {
@@ -1851,7 +1949,7 @@
       "name": "obsidian_convert_canvas"
     },
     {
-      "description": "Complete text metrics: word/character/space/token counts plus sorted frequency tables for words, characters, and tokens. Modular provider-aware tokenization \u2014 openai (tiktoken, exact), anthropic (cl100k proxy, estimate), meta/llama/qwen/deepseek (exact with a tokenizer.json via tokenizer_file, else estimate), grok (estimate), heuristic. Estimated counts are clearly flagged.",
+      "description": "Complete text metrics: word/character/space/token counts plus sorted frequency tables for words, characters, and tokens. Modular provider-aware tokenization — openai (tiktoken, exact), anthropic (cl100k proxy, estimate), meta/llama/qwen/deepseek (exact with a tokenizer.json via tokenizer_file, else estimate), grok (estimate), heuristic. Estimated counts are clearly flagged.",
       "inputSchema": {
         "properties": {
           "content": {
@@ -1891,7 +1989,7 @@
       "name": "analyze_text"
     },
     {
-      "description": "Extract Dataview fields \u2014 inline 'key:: value' (line, [bracketed], (parenthesized) forms) and frontmatter properties \u2014 across the vault or one note, optionally filtered by field name.",
+      "description": "Extract Dataview fields — inline 'key:: value' (line, [bracketed], (parenthesized) forms) and frontmatter properties — across the vault or one note, optionally filtered by field name.",
       "inputSchema": {
         "properties": {
           "field": {

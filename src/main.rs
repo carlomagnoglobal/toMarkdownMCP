@@ -12,9 +12,9 @@ use to_markdown_mcp::{
     blockquote_extractor, browser, comment_extractor, converter,
     definition_list_converter, doc_intel, embeddings, error,
     feed_email_converter, file_type, form_extractor, heading_analyzer, html_converter,
-    image_extractor, knowledge, link_extractor, llm, markup_converter, obsidian,
+    image_extractor, knowledge, link_extractor, llm, markup_converter, mhtml_parser, obsidian,
     rag, retrieval, similarity, sources, table_converter, textmetrics,
-    toc_generator, tui, webarchive_parser,
+    toc_generator, tui, web_source, webarchive_parser,
 };
 use to_markdown_mcp::pipeline::{
     convert_any_to_markdown, is_structured_ext, large_file_error, try_convert_binary_document,
@@ -24,8 +24,10 @@ use to_markdown_mcp::pipeline::{
 use converter::convert_to_markdown_with_options;
 use file_type::{detect_language, detect_language_from_filename};
 use error::ConversionError;
-use sources::{SourceType, fetch_from_source, list_files_in_directory};
-use html_converter::{html_to_markdown_with_options, extract_html_from_mhtml};
+use sources::{SourceType, list_files_in_directory};
+use html_converter::html_to_markdown_with_options;
+use mhtml_parser::extract_mhtml;
+use web_source::{FetchOptions, SourceFormat};
 use toc_generator::{generate_toc, format_toc};
 use image_extractor::ImageFormat;
 
@@ -270,6 +272,11 @@ async fn main() -> Result<()> {
         }
     }
 
+    // Stdin closed: the client is gone. A browser session left open would keep
+    // its Chromium process (and temp profile) alive and stop this process from
+    // exiting at all, so always tear it down on the way out.
+    browser::close().await;
+
     Ok(())
 }
 
@@ -455,7 +462,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "convert_from_source",
-            "description": "Convert code or HTML from various sources (file, URL, stdin) to Markdown",
+            "description": "Convert code, HTML, or a saved web archive from any source (file, URL, stdin) to Markdown. Web pages fetched by URL are converted as HTML — script/style text is stripped and relative links are made absolute. Supports HTML/HTM/XHTML, MHTML/MHT (MIME archives saved by Chrome/Edge), .webarchive (Safari), and RSS/Atom feeds, detected from the content type and content itself rather than the file extension alone. For JavaScript-rendered or login-gated pages use browser_open_url instead.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -465,7 +472,36 @@ fn tool_definitions() -> Value {
                     },
                     "file_type": {
                         "type": "string",
-                        "description": "Optional: specify code language (auto-detected from file extension if omitted)"
+                        "description": "Optional: force the format — a code language, or 'html'/'mhtml'/'webarchive'/'rss' to override auto-detection"
+                    },
+                    "timeout_seconds": {
+                        "type": "integer",
+                        "description": "HTTP request timeout when source is a URL (default: 30)",
+                        "default": 30
+                    },
+                    "max_bytes": {
+                        "type": "integer",
+                        "description": "Maximum source size in bytes; larger sources are refused (default: 10485760)",
+                        "default": 10485760
+                    },
+                    "user_agent": {
+                        "type": "string",
+                        "description": "Optional custom User-Agent for URL fetches (some sites reject the default)"
+                    },
+                    "strip_scripts": {
+                        "type": "boolean",
+                        "description": "Remove script/style/noscript/template elements so their text does not leak into the Markdown (default: true)",
+                        "default": true
+                    },
+                    "resolve_relative_urls": {
+                        "type": "boolean",
+                        "description": "Rewrite relative links and images to absolute URLs using the document's own address (default: true)",
+                        "default": true
+                    },
+                    "include_resource_manifest": {
+                        "type": "boolean",
+                        "description": "For MHTML/webarchive sources, prepend a table of the archived sub-resources (default: false)",
+                        "default": false
                     },
                     "title": {
                         "type": "string",
@@ -1323,9 +1359,19 @@ fn tool_definitions() -> Value {
                         "description": "Show the browser window for human interaction (default: false = headless)",
                         "default": false
                     },
+                    "wait_until": {
+                        "type": "string",
+                        "enum": ["load", "domcontentloaded", "networkidle", "selector"],
+                        "description": "When navigation is considered finished: 'load' (default), 'domcontentloaded' (faster), 'networkidle' (best for single-page apps that fetch content after load), or 'selector' (wait for wait_for_selector to match)",
+                        "default": "load"
+                    },
+                    "wait_for_selector": {
+                        "type": "string",
+                        "description": "CSS selector to wait for before returning; implies wait_until='selector'"
+                    },
                     "wait_seconds": {
                         "type": "integer",
-                        "description": "Extra seconds to wait after page load for JS-rendered content to settle (default: 0)",
+                        "description": "Extra seconds to wait after the wait condition is met (default: 0)",
                         "default": 0
                     },
                     "timeout_seconds": {
@@ -1333,9 +1379,41 @@ fn tool_definitions() -> Value {
                         "description": "Navigation timeout in seconds (default: 30)",
                         "default": 30
                     },
+                    "viewport_width": {
+                        "type": "integer",
+                        "description": "Browser viewport width in pixels (default: 1440; narrow viewports make sites serve mobile layouts)",
+                        "default": 1440
+                    },
+                    "viewport_height": {
+                        "type": "integer",
+                        "description": "Browser viewport height in pixels (default: 900)",
+                        "default": 900
+                    },
                     "user_agent": {
                         "type": "string",
                         "description": "Optional custom User-Agent string"
+                    },
+                    "stealth": {
+                        "type": "boolean",
+                        "description": "Mask automation fingerprints such as navigator.webdriver, which most bot checks inspect (default: false)",
+                        "default": false
+                    },
+                    "extra_headers": {
+                        "type": "object",
+                        "additionalProperties": {"type": "string"},
+                        "description": "Extra HTTP headers to send with every request (e.g. Authorization, Cookie)"
+                    },
+                    "locale": {
+                        "type": "string",
+                        "description": "Override the browser locale, e.g. 'en-US' or 'de-DE'"
+                    },
+                    "timezone": {
+                        "type": "string",
+                        "description": "Override the browser timezone, e.g. 'Europe/Madrid'"
+                    },
+                    "profile_dir": {
+                        "type": "string",
+                        "description": "Reuse a persistent Chrome profile directory so cookies and logins survive between sessions (default: a fresh throwaway profile). The directory is not deleted on browser_close."
                     }
                 },
                 "required": ["url"]
@@ -1360,6 +1438,21 @@ fn tool_definitions() -> Value {
                         "type": "integer",
                         "description": "Navigation timeout in seconds when url is given (default: 30)",
                         "default": 30
+                    },
+                    "wait_until": {
+                        "type": "string",
+                        "enum": ["load", "domcontentloaded", "networkidle", "selector"],
+                        "description": "When navigation is considered finished when url is given (default: load). Use 'networkidle' for single-page apps.",
+                        "default": "load"
+                    },
+                    "wait_for_selector": {
+                        "type": "string",
+                        "description": "CSS selector to wait for before capturing; implies wait_until='selector'"
+                    },
+                    "resolve_relative_urls": {
+                        "type": "boolean",
+                        "description": "Rewrite relative links and images to absolute URLs using the page's address (default: true)",
+                        "default": true
                     },
                     "extract_metadata": {
                         "type": "boolean",
@@ -1811,7 +1904,12 @@ const INJECT_KEYS: &[&str] = &["vault_path", "directory"];
 fn resolve_with(dirs: &[std::path::PathBuf], value: &str) -> String {
     let expanded = expand_tilde(value);
     let p = std::path::Path::new(&expanded);
-    if p.is_absolute() || dirs.is_empty() {
+    // `has_root`, not `is_absolute`: on Windows a leading-slash path like
+    // `/etc/hosts` is rooted but not absolute (it has no drive), so
+    // `is_absolute` reported false and the path was silently rebased onto the
+    // base dir as `C:/etc/hosts`. A caller writing a rooted path means the root
+    // of a filesystem, never "inside my vault". On Unix the two are equivalent.
+    if p.has_root() || dirs.is_empty() {
         return expanded;
     }
     // Don't touch URLs or the stdin sentinel.
@@ -2254,14 +2352,6 @@ async fn handle_convert_from_source(args: &Value) -> Result<String, Box<dyn std:
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
 
-    let extract_metadata = args.get("extract_metadata")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
-
-    let preserve_css_hints = args.get("preserve_css_hints")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
-
     let generate_toc_flag = args.get("generate_toc")
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
@@ -2270,107 +2360,85 @@ async fn handle_convert_from_source(args: &Value) -> Result<String, Box<dyn std:
         .and_then(|v| v.as_u64())
         .unwrap_or(3) as usize;
 
-    let extract_images = args.get("extract_images")
+    // The per-element HTML flags (extract_metadata, convert_tables, …) are read
+    // straight from `args` by convert_html_with_flags.
+
+    // Rendered pages carry scripts and stylesheets whose text would otherwise
+    // land in the Markdown; strip them unless the caller wants them back.
+    let strip_scripts = args.get("strip_scripts")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
+
+    let resolve_urls = args.get("resolve_relative_urls")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
+
+    let include_resource_manifest = args.get("include_resource_manifest")
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
 
-    let convert_tables = args.get("convert_tables")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
-
-    let extract_forms = args.get("extract_forms")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
-
-    let preserve_comments = args.get("preserve_comments")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
-
-    let extract_links = args.get("extract_links")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
-
-    let analyze_headings = args.get("analyze_headings")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
-
-    let extract_definition_lists = args.get("extract_definition_lists")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
+    let fetch_options = FetchOptions {
+        timeout: std::time::Duration::from_secs(
+            args.get("timeout_seconds")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(web_source::DEFAULT_TIMEOUT_SECS),
+        ),
+        max_bytes: args.get("max_bytes").and_then(|v| v.as_u64()).unwrap_or(LARGE_FILE_BYTES),
+        user_agent: args.get("user_agent").and_then(|v| v.as_str()).map(str::to_string),
+    };
 
     // Parse source
     let source = SourceType::from_string(source_str)
         .map_err(|e| Box::new(ConversionError::ConversionFailed(e.to_string())) as Box<dyn std::error::Error>)?;
 
-    // Fetch content
-    let content = fetch_from_source(&source)
+    // Fetch as bytes: .webarchive is a binary plist, and any page may be
+    // served in an encoding other than UTF-8.
+    let fetched = web_source::fetch(&source, &fetch_options)
         .await
         .map_err(|e| Box::new(ConversionError::ConversionFailed(e.to_string())) as Box<dyn std::error::Error>)?;
 
-    // RSS/Atom feeds: detect by content sniffing (or explicit file_type) and
-    // route to the feed converter regardless of source (URL, file, or stdin).
-    let looks_like_feed = matches!(explicit_file_type, Some("rss" | "atom" | "feed"))
-        || {
-            let head = content.trim_start();
-            let head = head.strip_prefix("\u{feff}").unwrap_or(head); // BOM
-            let lower = head.get(..512.min(head.len())).unwrap_or(head).to_lowercase();
-            lower.contains("<rss") || lower.contains("<feed") || lower.contains("<rdf:rdf")
-        };
-    if looks_like_feed {
-        if let Ok(md) = feed_email_converter::feed_bytes_to_markdown(content.as_bytes()) {
+    let format = web_source::detect_format(&source, &fetched, explicit_file_type);
+
+    // RSS/Atom feeds route to the feed converter regardless of source.
+    if format == SourceFormat::Feed {
+        if let Ok(md) = feed_email_converter::feed_bytes_to_markdown(&fetched.bytes) {
             return Ok(md);
         }
     }
 
-    // Detect language
-    let language = if let Some(explicit) = explicit_file_type {
-        explicit.to_string()
-    } else {
-        match &source {
-            SourceType::FilePath(path) => {
-                let p = Path::new(path);
-                let detected = detect_language(p);
-                if detected.is_empty() {
-                    detect_language_from_filename(
-                        p.file_name().and_then(|n| n.to_str()).unwrap_or("")
-                    )
-                } else {
-                    detected
-                }
-            }
-            SourceType::Url(url) => {
-                // Try to detect from URL path
-                if let Ok(parsed_url) = url::Url::parse(url) {
-                    let path = parsed_url.path();
-                    let p = Path::new(path);
-                    detect_language(p)
-                } else {
-                    String::new()
-                }
-            }
-            _ => String::new(),
-        }
-    };
+    let mut markdown = if format.is_html_family() {
+        let doc = extract_html_document(&format, &fetched)?;
 
-    // Check if this is HTML and should use HTML-specific conversion
-    let mut markdown = if language == "html" || language == "htm" {
-        if extract_metadata || preserve_css_hints || extract_images || convert_tables || extract_forms || preserve_comments || extract_links || analyze_headings || extract_definition_lists {
-            convert_html_with_flags(&content, args)?
-        } else {
-            convert_to_markdown_with_options(
-                &content,
-                Some(language.as_str()),
-                title,
-                add_line_numbers,
-            )
+        let mut html = doc.html;
+        if strip_scripts {
+            html = html_converter::strip_non_content_tags(&html);
         }
+        // Relative links only survive the trip to Markdown if they are made
+        // absolute against wherever the document actually came from.
+        if resolve_urls {
+            if let Some(base) = doc.base_url.as_deref().or(fetched.final_url.as_deref()) {
+                html = html_converter::resolve_relative_urls(&html, base);
+            }
+        }
+
+        let mut out = String::new();
+        if let Some(title) = title {
+            out.push_str(&format!("# {}\n\n", title));
+        }
+        if include_resource_manifest {
+            out.push_str(&webarchive_parser::format_resource_manifest(&doc.resources));
+        }
+        out.push_str(&convert_html_with_flags(&html, args)?);
+        out
     } else {
-        convert_to_markdown_with_options(
-            &content,
-            Some(language.as_str()),
-            title,
-            add_line_numbers,
-        )
+        // An explicit non-archive `file_type` is used verbatim; otherwise the
+        // source path decides, so `.rs` fences as `rust` rather than `rs`.
+        let language = match &format {
+            SourceFormat::Code(lang) if !lang.is_empty() => lang.clone(),
+            _ => detect_code_language(&source),
+        };
+        let content = html_converter::decode_text_bytes(&fetched.bytes, fetched.charset.as_deref());
+        convert_to_markdown_with_options(&content, Some(language.as_str()), title, add_line_numbers)
     };
 
     // Generate table of contents if requested
@@ -2380,6 +2448,67 @@ async fn handle_convert_from_source(args: &Value) -> Result<String, Box<dyn std:
     }
 
     Ok(markdown)
+}
+
+/// A document plus where it came from and what was archived with it. HTML has
+/// no companion resources; MHTML and webarchive both do.
+struct HtmlDocument {
+    html: String,
+    base_url: Option<String>,
+    resources: Vec<mhtml_parser::ArchiveResource>,
+}
+
+/// Decode the fetched bytes into HTML according to their archive format.
+fn extract_html_document(
+    format: &SourceFormat,
+    fetched: &web_source::FetchedSource,
+) -> Result<HtmlDocument, Box<dyn std::error::Error>> {
+    let fail = |e: anyhow::Error| {
+        Box::new(ConversionError::ConversionFailed(e.to_string())) as Box<dyn std::error::Error>
+    };
+
+    Ok(match format {
+        SourceFormat::Mhtml => {
+            let doc = extract_mhtml(&fetched.bytes).map_err(fail)?;
+            HtmlDocument {
+                html: doc.html,
+                base_url: doc.base_url,
+                resources: doc.resources,
+            }
+        }
+        SourceFormat::Webarchive => {
+            let doc = webarchive_parser::parse_webarchive_document(&fetched.bytes).map_err(fail)?;
+            HtmlDocument {
+                html: doc.html,
+                base_url: doc.base_url,
+                resources: doc.resources,
+            }
+        }
+        _ => HtmlDocument {
+            html: html_converter::decode_html_bytes(&fetched.bytes, fetched.charset.as_deref()),
+            base_url: fetched.final_url.clone(),
+            resources: Vec::new(),
+        },
+    })
+}
+
+/// Code-fence language for a non-HTML source, from its extension or filename.
+fn detect_code_language(source: &SourceType) -> String {
+    let path = match source {
+        SourceType::FilePath(path) => path.clone(),
+        SourceType::Url(url) => match url::Url::parse(url) {
+            Ok(parsed) => parsed.path().to_string(),
+            Err(_) => return String::new(),
+        },
+        _ => return String::new(),
+    };
+
+    let p = Path::new(&path);
+    let detected = detect_language(p);
+    if !detected.is_empty() {
+        return detected;
+    }
+    detect_language_from_filename(p.file_name().and_then(|n| n.to_str()).unwrap_or(""))
 }
 
 /// Convert HTML to Markdown applying the optional HTML processing flags read
@@ -2398,6 +2527,7 @@ fn convert_html_with_flags(content: &str, args: &Value) -> Result<String, Box<dy
     let extract_links = flag("extract_links");
     let analyze_headings = flag("analyze_headings");
     let extract_definition_lists = flag("extract_definition_lists");
+    let extract_blockquotes = flag("extract_blockquotes");
 
     let image_format_str = args.get("image_format")
         .and_then(|v| v.as_str())
@@ -2410,6 +2540,16 @@ fn convert_html_with_flags(content: &str, args: &Value) -> Result<String, Box<dy
     let mut link_summary = String::new();
     let mut heading_summary = String::new();
     let mut definition_list_summary = String::new();
+    let mut blockquote_summary = String::new();
+
+    // Extract blockquotes if needed
+    if extract_blockquotes {
+        let blockquotes = blockquote_extractor::extract_blockquotes_from_html(&html_content)
+            .map_err(|e| Box::new(ConversionError::ConversionFailed(e.to_string())) as Box<dyn std::error::Error>)?;
+        if !blockquotes.is_empty() {
+            blockquote_summary = blockquote_extractor::generate_blockquote_summary(&blockquotes);
+        }
+    }
 
     // Extract definition lists if needed
     if extract_definition_lists {
@@ -2472,23 +2612,19 @@ fn convert_html_with_flags(content: &str, args: &Value) -> Result<String, Box<dy
     let html_markdown = html_to_markdown_with_options(&html_content, extract_metadata, preserve_css_hints)
         .map_err(|e| Box::new(ConversionError::ConversionFailed(e.to_string())) as Box<dyn std::error::Error>)?;
 
-    // Prepend summaries if present (definition lists, headings, links, comments)
-    if !definition_list_summary.is_empty() || !heading_summary.is_empty() || !link_summary.is_empty() || !comment_summary.is_empty() {
+    // Prepend summaries if present (blockquotes, definition lists, headings,
+    // links, comments)
+    let summaries = [
+        &blockquote_summary,
+        &definition_list_summary,
+        &heading_summary,
+        &link_summary,
+        &comment_summary,
+    ];
+    if summaries.iter().any(|s| !s.is_empty()) {
         let mut prefixed = String::new();
-        if !definition_list_summary.is_empty() {
-            prefixed.push_str(&definition_list_summary);
-            prefixed.push('\n');
-        }
-        if !heading_summary.is_empty() {
-            prefixed.push_str(&heading_summary);
-            prefixed.push('\n');
-        }
-        if !link_summary.is_empty() {
-            prefixed.push_str(&link_summary);
-            prefixed.push('\n');
-        }
-        if !comment_summary.is_empty() {
-            prefixed.push_str(&comment_summary);
+        for summary in summaries.into_iter().filter(|s| !s.is_empty()) {
+            prefixed.push_str(summary);
             prefixed.push('\n');
         }
         prefixed.push_str(&html_markdown);
@@ -2496,6 +2632,26 @@ fn convert_html_with_flags(content: &str, args: &Value) -> Result<String, Box<dy
     } else {
         Ok(html_markdown)
     }
+}
+
+/// Build the navigation options shared by `browser_open_url` and
+/// `browser_capture_markdown`.
+fn browser_nav_options(args: &Value) -> Result<browser::NavOptions, Box<dyn std::error::Error>> {
+    let wait_until = browser::WaitUntil::parse(
+        args.get("wait_until").and_then(|v| v.as_str()),
+        args.get("wait_for_selector").and_then(|v| v.as_str()),
+    )
+    .map_err(|e| Box::new(ConversionError::ConversionFailed(e.to_string())) as Box<dyn std::error::Error>)?;
+
+    Ok(browser::NavOptions {
+        wait_until,
+        wait_seconds: args.get("wait_seconds").and_then(|v| v.as_u64()).unwrap_or(0),
+        timeout: std::time::Duration::from_secs(
+            args.get("timeout_seconds")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(browser::DEFAULT_NAV_TIMEOUT_SECS),
+        ),
+    })
 }
 
 async fn handle_browser_open_url(args: &Value) -> Result<String, Box<dyn std::error::Error>> {
@@ -2507,18 +2663,40 @@ async fn handle_browser_open_url(args: &Value) -> Result<String, Box<dyn std::er
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
 
-    let wait_seconds = args.get("wait_seconds")
-        .and_then(|v| v.as_u64())
-        .unwrap_or(0);
+    let nav = browser_nav_options(args)?;
 
-    let timeout_seconds = args.get("timeout_seconds")
-        .and_then(|v| v.as_u64())
-        .unwrap_or(browser::DEFAULT_NAV_TIMEOUT_SECS);
+    // String-valued headers only; anything else in the map is ignored rather
+    // than failing the whole call.
+    let extra_headers = args
+        .get("extra_headers")
+        .and_then(|v| v.as_object())
+        .map(|map| {
+            map.iter()
+                .filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_string())))
+                .collect()
+        })
+        .unwrap_or_default();
 
-    let user_agent = args.get("user_agent")
-        .and_then(|v| v.as_str());
+    let (default_w, default_h) = browser::DEFAULT_VIEWPORT;
+    let browser_opts = browser::BrowserOptions {
+        visible,
+        user_agent: args.get("user_agent").and_then(|v| v.as_str()).map(str::to_string),
+        viewport: (
+            args.get("viewport_width").and_then(|v| v.as_u64()).unwrap_or(default_w as u64) as u32,
+            args.get("viewport_height").and_then(|v| v.as_u64()).unwrap_or(default_h as u64) as u32,
+        ),
+        profile_dir: args
+            .get("profile_dir")
+            .and_then(|v| v.as_str())
+            .map(std::path::PathBuf::from),
+        stealth: args.get("stealth").and_then(|v| v.as_bool()).unwrap_or(false),
+        extra_headers,
+        locale: args.get("locale").and_then(|v| v.as_str()).map(str::to_string),
+        timezone: args.get("timezone").and_then(|v| v.as_str()).map(str::to_string),
+        timeout: nav.timeout,
+    };
 
-    let info = browser::open(url, visible, wait_seconds, user_agent, timeout_seconds)
+    let info = browser::open(url, &browser_opts, &nav)
         .await
         .map_err(|e| Box::new(ConversionError::ConversionFailed(e.to_string())) as Box<dyn std::error::Error>)?;
 
@@ -2528,7 +2706,26 @@ async fn handle_browser_open_url(args: &Value) -> Result<String, Box<dyn std::er
     if let Some(title) = &info.title {
         result.push_str(&format!("- **Title:** {}\n", title));
     }
-    result.push_str(&format!("- **Mode:** {}\n\n", if visible { "visible window" } else { "headless" }));
+    if let Some(status) = info.status {
+        result.push_str(&format!("- **HTTP status:** {}\n", status));
+    }
+    if let Some(waited) = &info.waited_for {
+        result.push_str(&format!("- **Waited for:** {}\n", waited));
+    }
+    result.push_str(&format!("- **Mode:** {}\n", if visible { "visible window" } else { "headless" }));
+    result.push_str(&format!(
+        "- **Viewport:** {}x{}\n\n",
+        browser_opts.viewport.0, browser_opts.viewport.1
+    ));
+
+    // A page that loaded but returned an error status would otherwise be
+    // converted as though it were the real content.
+    if info.status.is_some_and(|s| s >= 400) {
+        result.push_str(
+            "The server returned an error status — the page is likely an error page rather \
+             than the content you wanted.\n\n",
+        );
+    }
     if visible {
         result.push_str("The browser window is open. Interact with the page as needed (login, CAPTCHA, cookie banners), then call `browser_capture_markdown` to convert the rendered page. Call `browser_close` when finished.\n");
     } else {
@@ -2541,21 +2738,23 @@ async fn handle_browser_capture_markdown(args: &Value) -> Result<String, Box<dyn
     let navigate_to = args.get("url")
         .and_then(|v| v.as_str());
 
-    let wait_seconds = args.get("wait_seconds")
-        .and_then(|v| v.as_u64())
-        .unwrap_or(0);
+    let nav = browser_nav_options(args)?;
 
-    let timeout_seconds = args.get("timeout_seconds")
-        .and_then(|v| v.as_u64())
-        .unwrap_or(browser::DEFAULT_NAV_TIMEOUT_SECS);
-
-    let (html, _info) = browser::capture_html(navigate_to, wait_seconds, timeout_seconds)
+    let (html, info) = browser::capture_html(navigate_to, &nav)
         .await
         .map_err(|e| Box::new(ConversionError::ConversionFailed(e.to_string())) as Box<dyn std::error::Error>)?;
 
     // Rendered pages always carry inline scripts/styles; drop them so their
     // text doesn't leak into the Markdown.
-    let html = html_converter::strip_non_content_tags(&html);
+    let mut html = html_converter::strip_non_content_tags(&html);
+
+    // Resolve links against the page's own address, as the fetch path does.
+    let resolve_urls = args.get("resolve_relative_urls")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
+    if resolve_urls && info.url.starts_with("http") {
+        html = html_converter::resolve_relative_urls(&html, &info.url);
+    }
 
     let mut markdown = convert_html_with_flags(&html, args)?;
 
@@ -2763,24 +2962,20 @@ fn handle_html_file_conversion(
     let path = Path::new(file_path);
     let extension = path.extension().and_then(|ext| ext.to_str());
 
-    // For webarchive files, read as binary; for others, read as text
-    let mut html_content = if extension == Some("webarchive") {
-        let binary_content = std::fs::read(path)
-            .map_err(|e| Box::new(ConversionError::IoError(e.to_string())) as Box<dyn std::error::Error>)?;
+    // Every branch reads bytes: a webarchive is a binary plist, an MHTML part
+    // may be base64, and an HTML file may be in any charset.
+    let bytes = std::fs::read(path)
+        .map_err(|e| Box::new(ConversionError::IoError(e.to_string())) as Box<dyn std::error::Error>)?;
+    let fail = |e: anyhow::Error| {
+        Box::new(ConversionError::ConversionFailed(e.to_string())) as Box<dyn std::error::Error>
+    };
 
-        webarchive_parser::extract_html_from_webarchive(&binary_content)
-            .map_err(|e| Box::new(ConversionError::ConversionFailed(e.to_string())) as Box<dyn std::error::Error>)?
-    } else {
-        // Read as text for HTML/HTM/MHTML files
-        let content = std::fs::read_to_string(path)
-            .map_err(|e| Box::new(ConversionError::IoError(e.to_string())) as Box<dyn std::error::Error>)?;
-
-        if extension == Some("mhtml") {
-            extract_html_from_mhtml(&content)
-                .map_err(|e| Box::new(ConversionError::ConversionFailed(e.to_string())) as Box<dyn std::error::Error>)?
-        } else {
-            content
+    let mut html_content = match extension {
+        Some("webarchive") => {
+            webarchive_parser::parse_webarchive_document(&bytes).map_err(fail)?.html
         }
+        Some("mhtml") | Some("mht") => extract_mhtml(&bytes).map_err(fail)?.html,
+        _ => html_converter::decode_html_bytes(&bytes, None),
     };
 
     // Extract blockquotes if needed
@@ -5470,17 +5665,28 @@ mod base_dir_tests {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/mini_vault")
     }
 
+    /// Compare paths without caring which separator the platform emitted.
+    /// `Path::join` yields `\` on Windows, so a literal `ends_with("a/b")`
+    /// assertion is a platform test, not a behaviour test.
+    fn ends_with_path(actual: &str, suffix: &str) -> bool {
+        actual.replace('\\', "/").ends_with(suffix)
+    }
+
     #[test]
-    fn absolute_paths_untouched() {
+    fn rooted_paths_untouched() {
         let dirs = vec![fixture_vault()];
+        // Rooted on every platform. On Windows `/etc/hosts` is *not*
+        // `is_absolute` (no drive), and it used to come back as `C:/etc/hosts`.
         assert_eq!(resolve_with(&dirs, "/etc/hosts"), "/etc/hosts");
+        #[cfg(windows)]
+        assert_eq!(resolve_with(&dirs, r"C:\Windows\System32"), r"C:\Windows\System32");
     }
 
     #[test]
     fn relative_path_resolves_to_existing_dir() {
         let dirs = vec![PathBuf::from("/nonexistent-vault"), fixture_vault()];
         let resolved = resolve_with(&dirs, "Note A.md");
-        assert!(resolved.ends_with("mini_vault/Note A.md"), "{}", resolved);
+        assert!(ends_with_path(&resolved, "mini_vault/Note A.md"), "{}", resolved);
         assert!(std::path::Path::new(&resolved).exists());
     }
 
@@ -5530,7 +5736,7 @@ mod base_dir_tests {
         let mut args = serde_json::json!({"file_paths": ["Note A.md", "/abs/x.md"]});
         apply_base_dirs_with(&dirs, &mut args);
         let arr = args["file_paths"].as_array().unwrap();
-        assert!(arr[0].as_str().unwrap().ends_with("mini_vault/Note A.md"));
+        assert!(ends_with_path(arr[0].as_str().unwrap(), "mini_vault/Note A.md"));
         assert_eq!(arr[1], "/abs/x.md");
     }
 
@@ -5542,7 +5748,7 @@ mod base_dir_tests {
         assert_eq!(args["source"], "https://example.com");
         let mut args = serde_json::json!({"source": "Note A.md"});
         apply_base_dirs_with(&dirs, &mut args);
-        assert!(args["source"].as_str().unwrap().ends_with("mini_vault/Note A.md"));
+        assert!(ends_with_path(args["source"].as_str().unwrap(), "mini_vault/Note A.md"));
     }
 
     #[test]

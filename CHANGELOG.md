@@ -4,6 +4,104 @@ All notable changes to toMarkdownMCP.
 
 ## Unreleased
 
+### Fixed — web ingestion: `convert_from_source` and `browser_open_url`
+
+**`convert_from_source` now reads bytes, not text, and detects the format from
+the content.** It previously decoded every source as UTF-8 and picked a
+converter from the file extension alone.
+
+- **A plain URL now converts as HTML.** `https://example.com` has no path
+  extension, so the raw HTML used to be dumped inside a bare code fence. The
+  format is now resolved from `file_type` → `Content-Disposition` filename →
+  URL/file extension → `Content-Type` → a content sniff.
+- **`.mhtml` and `.webarchive` are supported by `convert_from_source`**, not
+  just `convert_file`. `.webarchive` is a binary plist and previously failed
+  outright on `read_to_string`.
+- **MHTML is really MIME-decoded.** The old scanner did no
+  `Content-Transfer-Encoding` handling at all, so Chrome-saved archives — which
+  are `quoted-printable` — converted to `=3D`-littered text with soft line
+  breaks intact. Parsing now goes through `mail_parser`, handling
+  quoted-printable/base64, per-part charsets, nested multiparts, and both
+  quoted and bare `boundary=` (the old code required a quoted boundary, so a
+  Chrome archive failed with "No MIME boundary found"). On a framed page the
+  part named by `Snapshot-Content-Location` is used rather than the first
+  `text/html` part.
+- **Safari webarchives actually load.** Only the bare `MainResource`/`Data` key
+  names were handled; real Safari archives use
+  `WebMainResource`/`WebResourceData`. Both spellings are now accepted, with a
+  case-insensitive fallback.
+- **Character encodings follow the browser rules** — BOM → declared charset
+  (HTTP header, MIME part, or webarchive `WebResourceTextEncodingName`) →
+  `<meta charset>` → UTF-8 with a windows-1252 fallback. Non-UTF-8 pages used
+  to fail hard via `String::from_utf8`.
+- **`script`/`style`/`noscript`/`template` text no longer leaks** into the
+  Markdown (`strip_scripts: false` to opt out).
+- **Relative links and images are made absolute** against the document's own
+  address, honouring `<base href>` (`resolve_relative_urls: false` to opt out).
+  Local files are left alone, where relative links still point somewhere useful.
+- **`extract_blockquotes` was advertised but ignored.** The schema listed it;
+  `convert_html_with_flags` never read it. Now wired up, which also fixes it for
+  `browser_capture_markdown`.
+- **Fixed a panic** in `get_webarchive_info`: `&url[..47]` sliced a UTF-8 string
+  at a byte offset and crashed on any resource URL with a multi-byte character
+  near position 47.
+- Added `timeout_seconds` (URL fetches previously had **no timeout at all**),
+  `max_bytes`, `user_agent`, `strip_scripts`, `resolve_relative_urls`, and
+  `include_resource_manifest`. A single shared HTTP client now reuses
+  connections instead of building one per request.
+- The directory-source error named `list_files_in_directory`, a tool that does
+  not exist; it now names `list_directory_files`.
+
+**HTML output correctness** (found converting real pages):
+
+- **Conversion is now byte-stable.** `scraper` stores element attributes in a
+  `HashMap` unless its `deterministic` feature is enabled, and the body
+  round-trip re-serializes them — so Rust's per-process hash seed reordered
+  attributes on every run. Converting the same page twice produced a spurious
+  diff, which matters for notes kept in git or a synced vault. The feature is
+  now on, and source attribute order is preserved.
+- **`<title>` entities are decoded.** `inner_html()` left character references
+  encoded, so a page titled `A &gt; B` produced a literal `# A &gt; B` heading.
+  Titles are also collapsed to one line — a multi-line `<title>` silently broke
+  the heading at the first newline. Same fix applied to extracted `<h1>` text.
+- **YAML frontmatter is valid.** `metadata_to_yaml_frontmatter` quoted only
+  values containing `:`, `"`, newlines, or edge spaces. Real metadata broke it:
+  `twitter:creator: @handle` was unparseable (`@` cannot start a plain scalar,
+  failing the *whole* block), and `theme-color: #FFFFFF` silently became `null`
+  because an unquoted `#` starts a comment. Quoting now covers every YAML
+  indicator character, `": "`/trailing `:`/`" #"`, and control characters, with
+  proper escaping. Keys no longer contain a colon either — nested Open Graph
+  properties produced the ambiguous key `og-image:height`.
+
+**`browser_open_url`:**
+
+- **New `wait_until` strategy** — `load`, `domcontentloaded`, `networkidle`, or
+  `selector` (with `wait_for_selector`) — replacing a fixed sleep. Waits are
+  polled, so a page that finishes before the wait starts is detected at once
+  instead of blocking until the timeout.
+- **The HTTP status is reported**, so a 404 or 500 is called out instead of the
+  error page being silently converted as content.
+- **URLs are validated**: a bare host gets `https://`, and `file:`/`javascript:`/
+  `data:` are refused with an explanation instead of a raw CDP error.
+- **Default viewport is now 1440x900.** Chromium's 800x600 default made sites
+  serve mobile layouts and left viewport-lazy images unloaded.
+- **A dead browser is reported as such.** The CDP event loop's exit is now
+  tracked, so a session whose window the user closed says so rather than
+  failing with a protocol error.
+- **No more leaks.** A failure after launch used to orphan the Chromium process
+  and its temp profile; every error path now tears both down. Stale
+  `to_markdown_mcp-browser-*` profiles older than an hour are swept at launch.
+- **The server no longer hangs on exit** with a browser session open — it closed
+  neither the browser nor the session when stdin closed, so the process stayed
+  alive holding an orphaned Chromium.
+- New `viewport_width`/`viewport_height`, `stealth`, `extra_headers`, `locale`,
+  `timezone`, and `profile_dir` (a persistent profile, so logins survive between
+  sessions). Chromium now launches with `--disable-dev-shm-usage`, and with
+  `--no-sandbox` when running as root, so containers work.
+- The global session lock is released before navigating, so a concurrent library
+  caller can close a session while a slow page is still loading. (The MCP stdio
+  server handles requests sequentially, so this matters only to embedders.)
+
 ### Added — GUI: drop into notes and link localization
 
 - **Drop into notes**: Drag files, images, or URLs into the note editor to add content. Image files are instantly embedded into the vault's attachment folder; other files and URLs show a four-action dialog (Copy into vault & link / Link original location / Convert to new linked note / Convert inline, with oversized content requiring confirmation). Multi-file drops apply a single action to all files. Safari/browser image drags download and embed, with a link fallback if offline.

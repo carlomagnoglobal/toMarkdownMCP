@@ -70,6 +70,33 @@ cat webpage.webarchive | ./to_markdown_mcp
 }
 ```
 
+### Encoding, Keys, and Resources
+
+Safari stores the page in whatever encoding the site served and records it in
+`WebResourceTextEncodingName`. That name is honoured when decoding, so a
+Shift_JIS or Latin-1 archive converts correctly rather than failing as invalid
+UTF-8.
+
+Both key spellings found in the wild are accepted — Safari's
+`WebMainResource` / `WebResourceURL` / `WebResourceData` and the bare
+`MainResource` / `URL` / `Data` — with a case-insensitive fallback, so archives
+written by other tools also load.
+
+Relative links and images are resolved against `WebResourceURL`, the address the
+page was saved from. `WebSubframeArchives` are walked recursively, so a framed
+page reports its frames. Pass `include_resource_manifest: true` to
+`convert_from_source` to prepend a table of every stored sub-resource:
+
+```json
+{
+  "name": "convert_from_source",
+  "arguments": {
+    "source": "article.webarchive",
+    "include_resource_manifest": true
+  }
+}
+```
+
 ### With HTML Features
 
 Webarchive conversion supports all HTML enhancement features:

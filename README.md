@@ -239,12 +239,29 @@ Converts plain text content to Markdown format.
 ```
 
 #### 3. `convert_from_source` (NEW)
-Converts code or HTML from various sources (file, URL, stdin) to Markdown format. For HTML, supports optional metadata extraction, CSS hints, TOC generation, and image handling.
+Converts code, HTML, or a saved web archive from any source (file, URL, stdin) to Markdown format. For HTML, supports optional metadata extraction, CSS hints, TOC generation, and image handling.
+
+Supports **HTML/HTM/XHTML**, **MHTML/MHT** (MIME archives saved by Chrome/Edge),
+**.webarchive** (Safari), and **RSS/Atom** feeds. The format is detected from
+the `Content-Type` header and the content itself, not just the file extension —
+so a plain URL like `https://example.com` converts as HTML rather than being
+wrapped in a code fence. Character encodings are resolved the way a browser
+resolves them (BOM → declared charset → `<meta charset>` → UTF-8/windows-1252),
+so non-UTF-8 pages convert correctly. By default `script`/`style` text is
+stripped and relative links are made absolute against the document's own address.
+
+For JavaScript-rendered or login-gated pages, use `browser_open_url` instead.
 
 **Parameters:**
 - `source` (string, required): File path, HTTP/HTTPS URL, or `-` for stdin
-- `file_type` (string, optional): Explicitly specify language (overrides detection)
+- `file_type` (string, optional): Force the format — a code language, or `html`/`mhtml`/`webarchive`/`rss`
 - `title` (string, optional): Title for the Markdown document
+- `timeout_seconds` (integer, optional): HTTP timeout for URL sources (default: 30)
+- `max_bytes` (integer, optional): Maximum source size; larger sources are refused (default: 10 MB)
+- `user_agent` (string, optional): Custom User-Agent for URL fetches
+- `strip_scripts` (boolean, optional): Remove script/style/noscript/template (default: true)
+- `resolve_relative_urls` (boolean, optional): Make relative links absolute (default: true)
+- `include_resource_manifest` (boolean, optional): For MHTML/webarchive, prepend a table of archived sub-resources (default: false)
 - `add_line_numbers` (boolean, optional): Add line numbers to code block (default: false)
 - `extract_metadata` (boolean, optional): Extract metadata from HTML as YAML frontmatter (default: false)
 - `preserve_css_hints` (boolean, optional): Preserve CSS styling hints as comments (default: false)
@@ -352,7 +369,7 @@ The server can convert HTML documents to clean, readable Markdown format. This i
 ```
 
 #### *.mhtml - MIME HTML Archives
-Single-file web archives created by IE, Edge, and other browsers:
+Single-file web archives created by Chrome, Edge, IE, and other browsers:
 ```json
 {
   "name": "convert_file",
@@ -361,6 +378,11 @@ Single-file web archives created by IE, Edge, and other browsers:
   }
 }
 ```
+
+Parts are MIME-decoded first — browsers write them `quoted-printable` or
+`base64` — including per-part charsets, and on a multi-frame archive the part
+named by `Snapshot-Content-Location` is used as the page. Relative links resolve
+against the archive's recorded `Content-Location`.
 
 ### What Gets Converted
 

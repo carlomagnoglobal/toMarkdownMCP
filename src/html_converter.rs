@@ -1,7 +1,352 @@
 use anyhow::{anyhow, Result};
+use encoding_rs::{Encoding, WINDOWS_1252};
 use scraper::{Html, Selector};
 use std::collections::BTreeMap;
+use url::Url;
 use crate::code_language_detector::LanguageDetector;
+
+/// Decode bytes that are expected to hold HTML, choosing the encoding the way a
+/// browser does: BOM, then the charset the transport declared (HTTP header,
+/// MIME part, or webarchive `TextEncodingName`), then an in-document
+/// `<meta charset>`, and finally UTF-8 with a windows-1252 fallback — the
+/// HTML5 default for unlabelled bytes.
+///
+/// Never fails: undecodable sequences become U+FFFD rather than losing the
+/// document, which is what `String::from_utf8` used to do.
+pub fn decode_html_bytes(bytes: &[u8], declared_charset: Option<&str>) -> String {
+    decode_bytes(bytes, declared_charset, true)
+}
+
+/// Decode bytes that are *not* HTML — source code, plain text.
+///
+/// Same rules as [`decode_html_bytes`] minus the `<meta charset>` sniff: a
+/// `charset=` string that happens to appear inside source code must not change
+/// how the file is read.
+pub fn decode_text_bytes(bytes: &[u8], declared_charset: Option<&str>) -> String {
+    decode_bytes(bytes, declared_charset, false)
+}
+
+fn decode_bytes(bytes: &[u8], declared_charset: Option<&str>, sniff_meta: bool) -> String {
+    if let Some((encoding, bom_len)) = Encoding::for_bom(bytes) {
+        return encoding
+            .decode_without_bom_handling(&bytes[bom_len..])
+            .0
+            .into_owned();
+    }
+
+    let declared = declared_charset
+        .map(str::trim)
+        .filter(|label| !label.is_empty())
+        // `for_label_no_replacement` rejects labels that would map to the
+        // replacement encoding and turn the whole page into U+FFFD.
+        .and_then(|label| Encoding::for_label_no_replacement(label.as_bytes()));
+
+    let chosen = declared.or_else(|| sniff_meta.then(|| sniff_meta_charset(bytes)).flatten());
+    if let Some(encoding) = chosen {
+        return encoding.decode_without_bom_handling(bytes).0.into_owned();
+    }
+
+    match std::str::from_utf8(bytes) {
+        Ok(text) => text.to_string(),
+        Err(_) => WINDOWS_1252.decode_without_bom_handling(bytes).0.into_owned(),
+    }
+}
+
+/// Look for `<meta charset=…>` or `<meta http-equiv="content-type"
+/// content="…charset=…">` in the document's head, as browsers do.
+fn sniff_meta_charset(bytes: &[u8]) -> Option<&'static Encoding> {
+    // Browsers cap the pre-scan; 1 KiB covers every real-world `<head>` opener
+    // and keeps this cheap on multi-megabyte documents.
+    let window = &bytes[..bytes.len().min(1024)];
+    let text = String::from_utf8_lossy(window).to_ascii_lowercase();
+
+    let mut cursor = 0;
+    while let Some(offset) = text[cursor..].find("charset") {
+        let after = cursor + offset + "charset".len();
+        cursor = after;
+        let rest = text[after..].trim_start();
+        let Some(rest) = rest.strip_prefix('=') else { continue };
+        let value = rest
+            .trim_start()
+            .trim_start_matches(['"', '\''])
+            .split(|c: char| c == '"' || c == '\'' || c == ';' || c == '>' || c == '/' || c.is_whitespace())
+            .next()
+            .unwrap_or("");
+        if let Some(encoding) = Encoding::for_label_no_replacement(value.as_bytes()) {
+            return Some(encoding);
+        }
+    }
+    None
+}
+
+/// The decoded text of an element, collapsing internal whitespace.
+///
+/// Used wherever a value is text rather than markup — `<title>`, headings.
+/// `inner_html()` would leave character references encoded, so a page titled
+/// `A &gt; B` rendered as the literal `A &gt; B` in the Markdown.
+fn element_text(element: &scraper::ElementRef) -> String {
+    let text: String = element.text().collect();
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Attributes whose value is a URL that should be made absolute.
+const URL_ATTRIBUTES: [&str; 4] = ["href", "src", "poster", "srcset"];
+
+/// Rewrite relative `href`/`src`/`srcset`/`poster` values against `base_url` so
+/// the resulting Markdown links still work away from their original document.
+///
+/// An in-document `<base href>` takes precedence over `base_url`, matching the
+/// HTML spec. Absolute URLs, fragments, and non-fetchable schemes
+/// (`data:`, `mailto:`, `tel:`, `javascript:`) are left untouched.
+pub fn resolve_relative_urls(html: &str, base_url: &str) -> String {
+    let Ok(base) = Url::parse(base_url) else {
+        return html.to_string();
+    };
+    let base = document_base(html, &base);
+    rewrite_url_attributes(html, &base)
+}
+
+/// Apply an in-document `<base href>` on top of the transport-level base.
+fn document_base(html: &str, fallback: &Url) -> Url {
+    let lower = html.to_ascii_lowercase();
+    let Some(start) = find_tag(&lower, "base") else { return fallback.clone() };
+    let Some(end) = find_tag_end(html, start) else { return fallback.clone() };
+    let tag = &html[start..=end];
+
+    attributes(tag)
+        .find(|(name, _)| name.eq_ignore_ascii_case("href"))
+        .and_then(|(_, value)| fallback.join(value.trim()).ok())
+        .unwrap_or_else(|| fallback.clone())
+}
+
+/// Locate `<name` as a real tag boundary (not a prefix of a longer tag name).
+fn find_tag(lower_html: &str, name: &str) -> Option<usize> {
+    let needle = format!("<{}", name);
+    let mut cursor = 0;
+    while let Some(offset) = lower_html[cursor..].find(&needle) {
+        let start = cursor + offset;
+        match lower_html.as_bytes().get(start + needle.len()) {
+            Some(b'>') | Some(b' ') | Some(b'/') | Some(b'\t') | Some(b'\n') | Some(b'\r') => {
+                return Some(start)
+            }
+            _ => cursor = start + needle.len(),
+        }
+    }
+    None
+}
+
+/// Find the `>` that closes the tag starting at `start`, ignoring any `>` that
+/// sits inside a quoted attribute value.
+fn find_tag_end(html: &str, start: usize) -> Option<usize> {
+    let bytes = html.as_bytes();
+    let mut quote: Option<u8> = None;
+    for (offset, &byte) in bytes.iter().enumerate().skip(start) {
+        match (quote, byte) {
+            (Some(q), b) if b == q => quote = None,
+            (Some(_), _) => {}
+            (None, b'"') | (None, b'\'') => quote = Some(byte),
+            (None, b'>') => return Some(offset),
+            (None, _) => {}
+        }
+    }
+    None
+}
+
+fn rewrite_url_attributes(html: &str, base: &Url) -> String {
+    let mut out = String::with_capacity(html.len() + html.len() / 8);
+    let mut pos = 0;
+
+    while pos < html.len() {
+        let Some(offset) = html[pos..].find('<') else {
+            out.push_str(&html[pos..]);
+            return out;
+        };
+        let lt = pos + offset;
+        out.push_str(&html[pos..lt]);
+
+        // Comments may contain `>` and even markup; copy them through verbatim.
+        if html[lt..].starts_with("<!--") {
+            let end = html[lt..]
+                .find("-->")
+                .map(|rel| lt + rel + 3)
+                .unwrap_or(html.len());
+            out.push_str(&html[lt..end]);
+            pos = end;
+            continue;
+        }
+
+        let Some(gt) = find_tag_end(html, lt) else {
+            out.push_str(&html[lt..]);
+            return out;
+        };
+        let tag = &html[lt..=gt];
+
+        // Only element open tags carry URL attributes; `</a>`, `<!doctype>`
+        // and stray `<` in text are copied as-is.
+        match html.as_bytes().get(lt + 1) {
+            Some(b) if b.is_ascii_alphabetic() => out.push_str(&rewrite_tag(tag, base)),
+            _ => out.push_str(tag),
+        }
+        pos = gt + 1;
+    }
+
+    out
+}
+
+/// Rewrite the URL-bearing attributes of a single open tag, preserving every
+/// other byte (attribute order, quoting style, and whitespace).
+fn rewrite_tag(tag: &str, base: &Url) -> String {
+    let mut out = String::with_capacity(tag.len());
+    let mut last = 0;
+
+    for (name, value, value_span) in attribute_spans(tag) {
+        if !URL_ATTRIBUTES.iter().any(|a| name.eq_ignore_ascii_case(a)) {
+            continue;
+        }
+        let resolved = if name.eq_ignore_ascii_case("srcset") {
+            resolve_srcset(value, base)
+        } else {
+            resolve_url(value, base)
+        };
+        if resolved == value {
+            continue;
+        }
+        out.push_str(&tag[last..value_span.0]);
+        out.push_str(&resolved);
+        last = value_span.1;
+    }
+
+    out.push_str(&tag[last..]);
+    out
+}
+
+/// Yield `(name, value)` pairs for an open tag.
+fn attributes(tag: &str) -> impl Iterator<Item = (&str, &str)> {
+    attribute_spans(tag).map(|(name, value, _)| (name, value))
+}
+
+/// Yield `(name, value, (value_start, value_end))` for each attribute of an
+/// open tag. The span covers the value only, excluding any surrounding quotes,
+/// so a caller can splice a replacement in without reformatting the tag.
+fn attribute_spans(tag: &str) -> impl Iterator<Item = (&str, &str, (usize, usize))> {
+    let bytes = tag.as_bytes();
+    // Skip `<` and the tag name.
+    let mut i = 1;
+    while i < bytes.len() && !bytes[i].is_ascii_whitespace() && bytes[i] != b'>' {
+        i += 1;
+    }
+
+    std::iter::from_fn(move || {
+        loop {
+            while i < bytes.len() && (bytes[i].is_ascii_whitespace() || bytes[i] == b'/') {
+                i += 1;
+            }
+            if i >= bytes.len() || bytes[i] == b'>' {
+                return None;
+            }
+
+            let name_start = i;
+            while i < bytes.len()
+                && !bytes[i].is_ascii_whitespace()
+                && !matches!(bytes[i], b'=' | b'>' | b'/')
+            {
+                i += 1;
+            }
+            let name = &tag[name_start..i];
+
+            let mut probe = i;
+            while probe < bytes.len() && bytes[probe].is_ascii_whitespace() {
+                probe += 1;
+            }
+            // A valueless attribute (`disabled`); move on to the next one.
+            if probe >= bytes.len() || bytes[probe] != b'=' {
+                if name.is_empty() {
+                    i += 1;
+                }
+                continue;
+            }
+            probe += 1;
+            while probe < bytes.len() && bytes[probe].is_ascii_whitespace() {
+                probe += 1;
+            }
+            if probe >= bytes.len() {
+                return None;
+            }
+
+            let (value_start, value_end) = match bytes[probe] {
+                quote @ (b'"' | b'\'') => {
+                    let start = probe + 1;
+                    let end = tag[start..]
+                        .find(quote as char)
+                        .map(|rel| start + rel)
+                        .unwrap_or(tag.len());
+                    i = (end + 1).min(tag.len());
+                    (start, end)
+                }
+                _ => {
+                    let start = probe;
+                    let mut end = start;
+                    while end < bytes.len()
+                        && !bytes[end].is_ascii_whitespace()
+                        && bytes[end] != b'>'
+                    {
+                        end += 1;
+                    }
+                    i = end;
+                    (start, end)
+                }
+            };
+
+            return Some((name, &tag[value_start..value_end], (value_start, value_end)));
+        }
+    })
+}
+
+/// Resolve one URL against `base`, leaving anything already absolute or
+/// non-fetchable alone.
+fn resolve_url(value: &str, base: &Url) -> String {
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed.starts_with('#') || has_scheme(trimmed) {
+        return value.to_string();
+    }
+    match base.join(trimmed) {
+        Ok(absolute) => absolute.to_string(),
+        Err(_) => value.to_string(),
+    }
+}
+
+/// True when the value already starts with a URL scheme. A colon that appears
+/// after a `/`, `?`, or `#` belongs to the path, not a scheme
+/// (`docs/ratio:2/x` is relative).
+fn has_scheme(value: &str) -> bool {
+    let Some(colon) = value.find(':') else { return false };
+    if value[..colon].contains(['/', '?', '#']) {
+        return false;
+    }
+    let mut chars = value[..colon].chars();
+    chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+}
+
+/// Resolve every candidate in a `srcset`, keeping its width/density descriptor.
+fn resolve_srcset(value: &str, base: &Url) -> String {
+    value
+        .split(',')
+        .map(|candidate| {
+            let trimmed = candidate.trim();
+            if trimmed.is_empty() {
+                return candidate.to_string();
+            }
+            match trimmed.split_once(char::is_whitespace) {
+                Some((url, descriptor)) => {
+                    format!("{} {}", resolve_url(url, base), descriptor.trim())
+                }
+                None => resolve_url(trimmed, base),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
 
 /// Enhance HTML code blocks with detected language information
 pub fn enhance_code_blocks_with_language(html_content: &str) -> Result<String> {
@@ -146,7 +491,7 @@ pub fn html_to_markdown_with_options(
     // Extract title if present
     let title_selector = Selector::parse("title").map_err(|_| anyhow!("Invalid selector"))?;
     if let Some(title_elem) = document.select(&title_selector).next() {
-        let title = title_elem.inner_html();
+        let title = element_text(&title_elem);
         if !title.is_empty() {
             markdown.push_str(&format!("# {}\n\n", title));
         }
@@ -241,7 +586,7 @@ pub fn extract_html_metadata(html_content: &str) -> Result<BTreeMap<String, Stri
     // Extract title
     let title_selector = Selector::parse("title").map_err(|_| anyhow!("Invalid selector"))?;
     if let Some(title_elem) = document.select(&title_selector).next() {
-        let title = title_elem.inner_html();
+        let title = element_text(&title_elem);
         if !title.is_empty() {
             metadata.insert("title".to_string(), title);
         }
@@ -303,7 +648,7 @@ pub fn extract_html_metadata_detailed(html_content: &str) -> Result<HtmlMetadata
     // Extract headings
     let h1_selector = Selector::parse("h1").map_err(|_| anyhow!("Invalid selector"))?;
     for h1 in document.select(&h1_selector) {
-        metadata.headings.push(h1.inner_html());
+        metadata.headings.push(element_text(&h1));
     }
 
     // Count various elements
@@ -322,6 +667,46 @@ pub fn extract_html_metadata_detailed(html_content: &str) -> Result<HtmlMetadata
     Ok(metadata)
 }
 
+/// True when a value cannot be written as a YAML plain scalar.
+///
+/// Page metadata is arbitrary attacker-ish text — `@handle`, `#FFFFFF`,
+/// `{json}` — and getting this wrong produces frontmatter that fails to parse
+/// (or, for `#`, silently truncates the value into a comment).
+fn needs_yaml_quoting(value: &str) -> bool {
+    if value.is_empty() || value.trim() != value {
+        return true;
+    }
+    // Indicators that may not start a plain scalar (YAML 1.2 §7.3.3).
+    if value.starts_with([
+        '-', '?', ':', ',', '[', ']', '{', '}', '#', '&', '*', '!', '|', '>', '\'', '"', '%', '@',
+        '`',
+    ]) {
+        return true;
+    }
+    // ": " ends a key and " #" starts a comment, anywhere in the value.
+    if value.contains(": ") || value.ends_with(':') || value.contains(" #") {
+        return true;
+    }
+    value.contains(['\n', '\r', '\t', '"', '\\'])
+}
+
+/// Escape a value for a YAML double-quoted scalar, where `\` and `"` are the
+/// escape characters and control characters must not appear raw.
+fn escape_yaml_double_quoted(value: &str) -> String {
+    let mut out = String::with_capacity(value.len() + 8);
+    for ch in value.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 /// Convert metadata map to YAML frontmatter format
 pub fn metadata_to_yaml_frontmatter(metadata: &BTreeMap<String, String>) -> String {
     if metadata.is_empty() {
@@ -336,17 +721,12 @@ pub fn metadata_to_yaml_frontmatter(metadata: &BTreeMap<String, String>) -> Stri
             continue;
         }
 
-        // Format the key
-        let formatted_key = key.replace('_', "-");
+        // Format the key. A colon survives from nested Open Graph properties
+        // (`og:image:height`); left in place it makes an ambiguous YAML key.
+        let formatted_key = key.replace(['_', ':'], "-");
 
-        // Check if value needs to be quoted (contains special chars or is numeric)
-        let needs_quotes = value.contains(':') || value.contains('"') ||
-                          value.starts_with(' ') || value.ends_with(' ') ||
-                          value.contains('\n');
-
-        if needs_quotes {
-            let escaped = value.replace('"', "\\\"");
-            yaml.push_str(&format!("{}: \"{}\"\n", formatted_key, escaped));
+        if needs_yaml_quoting(value) {
+            yaml.push_str(&format!("{}: \"{}\"\n", formatted_key, escape_yaml_double_quoted(value)));
         } else {
             yaml.push_str(&format!("{}: {}\n", formatted_key, value));
         }
@@ -506,51 +886,6 @@ pub struct HtmlMetadata {
     pub code_block_count: usize,
 }
 
-/// Detect HTML format and extract the HTML content
-pub fn extract_html_from_mhtml(mhtml_content: &str) -> Result<String> {
-    // MHTML format: HTTP headers followed by MIME multipart message
-    // Find the boundary marker
-    let boundary = mhtml_content
-        .lines()
-        .find(|line| line.contains("boundary="))
-        .and_then(|line| {
-            line.split("boundary=\"")
-                .nth(1)
-                .and_then(|s| s.split('"').next())
-        })
-        .ok_or_else(|| anyhow!("No MIME boundary found in MHTML"))?;
-
-    let boundary_marker = format!("--{}", boundary);
-
-    // Find the HTML part (usually first part after boundary)
-    let parts: Vec<&str> = mhtml_content.split(&boundary_marker).collect();
-
-    for part in parts.iter().skip(1) {
-        // Check if this is the HTML part
-        if part.contains("Content-Type: text/html") {
-            // Extract the actual content after headers
-            if let Some(content_start) = part.find("\r\n\r\n").or_else(|| part.find("\n\n")) {
-                let html_start = if part[content_start..].starts_with("\r\n\r\n") {
-                    content_start + 4
-                } else {
-                    content_start + 2
-                };
-
-                let html_content = &part[html_start..];
-
-                // Remove the trailing boundary marker if present
-                if let Some(end_pos) = html_content.rfind("\r\n--") {
-                    return Ok(html_content[..end_pos].trim().to_string());
-                }
-
-                return Ok(html_content.trim().to_string());
-            }
-        }
-    }
-
-    Err(anyhow!("No HTML content found in MHTML file"))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -631,5 +966,248 @@ mod tests {
         let result = cleanup_markdown(markdown);
         // Should remove multiple consecutive blank lines
         assert!(!result.contains("\n\n\n"));
+    }
+
+    // ---- decode_html_bytes -------------------------------------------------
+
+    #[test]
+    fn decode_prefers_bom_over_everything() {
+        let mut bytes = vec![0xEF, 0xBB, 0xBF];
+        bytes.extend_from_slice("café".as_bytes());
+        // A wrong declared charset must not win against the BOM.
+        assert_eq!(decode_html_bytes(&bytes, Some("shift_jis")), "café");
+    }
+
+    #[test]
+    fn decode_honours_declared_charset() {
+        // "café" in windows-1252: the 0xE9 byte is invalid UTF-8.
+        let bytes = [b'c', b'a', b'f', 0xE9];
+        assert_eq!(decode_html_bytes(&bytes, Some("windows-1252")), "café");
+        assert_eq!(decode_html_bytes(&bytes, Some("ISO-8859-1")), "café");
+    }
+
+    #[test]
+    fn decode_sniffs_meta_charset() {
+        let mut bytes = b"<html><head><meta charset=\"windows-1252\"></head><body>caf".to_vec();
+        bytes.push(0xE9);
+        bytes.extend_from_slice(b"</body></html>");
+        assert!(decode_html_bytes(&bytes, None).contains("café"));
+    }
+
+    #[test]
+    fn decode_sniffs_http_equiv_meta() {
+        let mut bytes =
+            b"<meta http-equiv=\"Content-Type\" content=\"text/html; charset=windows-1252\"><p>caf"
+                .to_vec();
+        bytes.push(0xE9);
+        assert!(decode_html_bytes(&bytes, None).contains("café"));
+    }
+
+    #[test]
+    fn decode_falls_back_to_windows_1252_for_unlabelled_bytes() {
+        // No BOM, no declaration, not valid UTF-8 — must not lose the document.
+        let bytes = [b'<', b'p', b'>', 0xE9, b'<', b'/', b'p', b'>'];
+        assert_eq!(decode_html_bytes(&bytes, None), "<p>é</p>");
+    }
+
+    /// Parse generated frontmatter with a real YAML parser, panicking with the
+    /// offending text on failure.
+    fn parse_frontmatter(yaml: &str) -> serde_yaml::Mapping {
+        let body = yaml
+            .trim()
+            .strip_prefix("---")
+            .and_then(|s| s.strip_suffix("---"))
+            .expect("frontmatter delimiters");
+        serde_yaml::from_str::<serde_yaml::Value>(body)
+            .unwrap_or_else(|e| panic!("invalid YAML: {}\n---\n{}\n---", e, body))
+            .as_mapping()
+            .cloned()
+            .expect("a mapping")
+    }
+
+    #[test]
+    fn conversion_preserves_source_attribute_order() {
+        // Regression: scraper stores attributes in a HashMap unless its
+        // `deterministic` feature is on, and the body round-trip re-serializes
+        // them. With a per-process hash seed, converting the same page twice
+        // reordered attributes and produced a spurious diff in a synced vault.
+        let html = r#"<html><body><p>t</p><img src="a.png" width="10" height="20" alt="x" loading="lazy" class="c"></body></html>"#;
+        let md = html_to_markdown_with_options(html, false, false).unwrap();
+        let tag = md
+            .find("<img")
+            .map(|start| &md[start..md[start..].find('>').unwrap() + start + 1])
+            .expect("img tag survives conversion");
+        assert_eq!(
+            tag,
+            r#"<img src="a.png" width="10" height="20" alt="x" loading="lazy" class="c">"#,
+            "attributes must keep source order (is scraper's `deterministic` feature enabled?)"
+        );
+    }
+
+    #[test]
+    fn conversion_is_byte_stable_across_repeats() {
+        let html = r#"<html><head><title>T</title></head><body><a href="/x" rel="nofollow" title="t" data-a="1" data-b="2">l</a></body></html>"#;
+        let first = html_to_markdown_with_options(html, true, false).unwrap();
+        for _ in 0..5 {
+            assert_eq!(html_to_markdown_with_options(html, true, false).unwrap(), first);
+        }
+    }
+
+    #[test]
+    fn frontmatter_quotes_yaml_indicator_characters() {
+        // Regression: real page metadata contains `@handle` and `#FFFFFF`.
+        // `@` cannot start a plain scalar (invalid YAML), and an unquoted `#`
+        // silently turned the rest of the value into a comment.
+        let mut meta = BTreeMap::new();
+        meta.insert("twitter:creator".to_string(), "@shannholmberg".to_string());
+        meta.insert("theme-color".to_string(), "#FFFFFF".to_string());
+        meta.insert("weird".to_string(), "- leading dash".to_string());
+        meta.insert("braced".to_string(), "{not: json}".to_string());
+
+        let parsed = parse_frontmatter(&metadata_to_yaml_frontmatter(&meta));
+        let get = |k: &str| parsed.get(serde_yaml::Value::from(k)).and_then(|v| v.as_str());
+        assert_eq!(get("twitter-creator"), Some("@shannholmberg"));
+        // Would have been null (comment) before quoting.
+        assert_eq!(get("theme-color"), Some("#FFFFFF"));
+        assert_eq!(get("weird"), Some("- leading dash"));
+        assert_eq!(get("braced"), Some("{not: json}"));
+    }
+
+    #[test]
+    fn frontmatter_keys_never_contain_a_colon() {
+        // `og:image:height` became the ambiguous key `og-image:height`.
+        let mut meta = BTreeMap::new();
+        meta.insert("og_image:height".to_string(), "3838".to_string());
+        let yaml = metadata_to_yaml_frontmatter(&meta);
+        assert!(yaml.contains("og-image-height:"), "got: {}", yaml);
+        assert!(parse_frontmatter(&yaml).contains_key(serde_yaml::Value::from("og-image-height")));
+    }
+
+    #[test]
+    fn frontmatter_survives_quotes_backslashes_and_newlines() {
+        let mut meta = BTreeMap::new();
+        meta.insert("desc".to_string(), "He said \"hi\"\nthen left\\went home".to_string());
+        let parsed = parse_frontmatter(&metadata_to_yaml_frontmatter(&meta));
+        assert_eq!(
+            parsed.get(serde_yaml::Value::from("desc")).and_then(|v| v.as_str()),
+            Some("He said \"hi\"\nthen left\\went home")
+        );
+    }
+
+    #[test]
+    fn plain_values_stay_unquoted() {
+        let mut meta = BTreeMap::new();
+        meta.insert("language".to_string(), "en".to_string());
+        let yaml = metadata_to_yaml_frontmatter(&meta);
+        assert!(yaml.contains("language: en\n"), "should not over-quote: {}", yaml);
+    }
+
+    #[test]
+    fn title_entities_are_decoded_not_printed_literally() {
+        // Regression: `inner_html()` left character references encoded, so a
+        // page titled `A > B & C` produced a literal `A &gt; B &amp; C` heading.
+        let html = "<html><head><title>Tips: A &gt; B &amp; C &quot;now&quot;</title></head><body><p>x</p></body></html>";
+        let md = html_to_markdown_with_options(html, false, false).unwrap();
+        assert!(md.contains(r#"# Tips: A > B & C "now""#), "got: {}", md);
+        assert!(!md.contains("&gt;"), "entities leaked: {}", md);
+
+        let meta = extract_html_metadata(html).unwrap();
+        assert_eq!(meta.get("title").unwrap(), r#"Tips: A > B & C "now""#);
+    }
+
+    #[test]
+    fn multiline_titles_are_collapsed_to_one_line() {
+        // A heading must stay a single line, or everything after the first
+        // newline stops being a heading.
+        let html = "<html><head><title>Line one\n  and line two</title></head><body></body></html>";
+        let md = html_to_markdown_with_options(html, false, false).unwrap();
+        assert!(md.starts_with("# Line one and line two\n"), "got: {:?}", md);
+    }
+
+    #[test]
+    fn decode_text_bytes_does_not_sniff_meta_charset() {
+        // A `charset=` string inside source code must not change the decoding.
+        let source = b"const HEADER = 'text/html; charset=windows-1252';\nlet x = 'caf\xc3\xa9';";
+        assert!(decode_text_bytes(source, None).contains("café"));
+        // The HTML variant does honour it, which is why the two differ.
+        assert!(!decode_html_bytes(source, None).contains("café"));
+    }
+
+    #[test]
+    fn decode_ignores_a_bogus_charset_label() {
+        // An unknown label must not blank the page; UTF-8 still applies.
+        assert_eq!(decode_html_bytes("café".as_bytes(), Some("not-a-charset")), "café");
+    }
+
+    // ---- resolve_relative_urls --------------------------------------------
+
+    #[test]
+    fn resolves_relative_href_and_src() {
+        let html = r#"<a href="/about">A</a><img src="img/logo.png"><a href="../up">U</a>"#;
+        let out = resolve_relative_urls(html, "https://example.com/docs/page.html");
+        assert!(out.contains(r#"href="https://example.com/about""#), "{}", out);
+        assert!(out.contains(r#"src="https://example.com/docs/img/logo.png""#), "{}", out);
+        assert!(out.contains(r#"href="https://example.com/up""#), "{}", out);
+    }
+
+    #[test]
+    fn leaves_absolute_and_non_fetchable_urls_alone() {
+        let html = concat!(
+            r#"<a href="https://other.example/x">x</a>"#,
+            r#"<a href="mailto:a@b.c">m</a>"#,
+            r##"<a href="#section">f</a>"##,
+            r#"<a href="javascript:void(0)">j</a>"#,
+            r#"<img src="data:image/png;base64,AAAA">"#,
+        );
+        assert_eq!(resolve_relative_urls(html, "https://example.com/"), html);
+    }
+
+    #[test]
+    fn protocol_relative_urls_inherit_the_scheme() {
+        let out = resolve_relative_urls(r#"<img src="//cdn.example/a.png">"#, "https://example.com/");
+        assert!(out.contains(r#"src="https://cdn.example/a.png""#), "{}", out);
+    }
+
+    #[test]
+    fn document_base_href_wins_over_the_transport_base() {
+        let html = r#"<head><base href="https://cdn.example/assets/"></head><img src="a.png">"#;
+        let out = resolve_relative_urls(html, "https://example.com/page.html");
+        assert!(out.contains(r#"src="https://cdn.example/assets/a.png""#), "{}", out);
+    }
+
+    #[test]
+    fn srcset_candidates_are_each_resolved() {
+        let html = r#"<img srcset="a.png 1x, b.png 2x" src="a.png">"#;
+        let out = resolve_relative_urls(html, "https://example.com/i/");
+        assert!(out.contains("https://example.com/i/a.png 1x"), "{}", out);
+        assert!(out.contains("https://example.com/i/b.png 2x"), "{}", out);
+    }
+
+    #[test]
+    fn rewriting_preserves_other_attributes_and_quoting() {
+        let html = r#"<a class='c' href='/x' data-id=7 title="a > b">t</a>"#;
+        let out = resolve_relative_urls(html, "https://example.com/");
+        assert!(out.contains("class='c'"), "{}", out);
+        assert!(out.contains("data-id=7"), "{}", out);
+        assert!(out.contains(r#"title="a > b""#), "unquoted '>' split the tag: {}", out);
+        assert!(out.contains("href='https://example.com/x'"), "{}", out);
+    }
+
+    #[test]
+    fn text_and_comments_are_not_rewritten() {
+        let html = r#"<p>See href="/x" in the docs</p><!-- <a href="/y">c</a> -->"#;
+        assert_eq!(resolve_relative_urls(html, "https://example.com/"), html);
+    }
+
+    #[test]
+    fn unparseable_base_leaves_the_document_untouched() {
+        let html = r#"<a href="/x">x</a>"#;
+        assert_eq!(resolve_relative_urls(html, "not a url"), html);
+    }
+
+    #[test]
+    fn relative_path_containing_a_colon_is_still_relative() {
+        let out = resolve_relative_urls(r#"<a href="a/b:c">x</a>"#, "https://example.com/d/");
+        assert!(out.contains("https://example.com/d/a/b:c"), "{}", out);
     }
 }
