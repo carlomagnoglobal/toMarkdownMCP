@@ -1904,7 +1904,12 @@ const INJECT_KEYS: &[&str] = &["vault_path", "directory"];
 fn resolve_with(dirs: &[std::path::PathBuf], value: &str) -> String {
     let expanded = expand_tilde(value);
     let p = std::path::Path::new(&expanded);
-    if p.is_absolute() || dirs.is_empty() {
+    // `has_root`, not `is_absolute`: on Windows a leading-slash path like
+    // `/etc/hosts` is rooted but not absolute (it has no drive), so
+    // `is_absolute` reported false and the path was silently rebased onto the
+    // base dir as `C:/etc/hosts`. A caller writing a rooted path means the root
+    // of a filesystem, never "inside my vault". On Unix the two are equivalent.
+    if p.has_root() || dirs.is_empty() {
         return expanded;
     }
     // Don't touch URLs or the stdin sentinel.
@@ -5660,17 +5665,28 @@ mod base_dir_tests {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/mini_vault")
     }
 
+    /// Compare paths without caring which separator the platform emitted.
+    /// `Path::join` yields `\` on Windows, so a literal `ends_with("a/b")`
+    /// assertion is a platform test, not a behaviour test.
+    fn ends_with_path(actual: &str, suffix: &str) -> bool {
+        actual.replace('\\', "/").ends_with(suffix)
+    }
+
     #[test]
-    fn absolute_paths_untouched() {
+    fn rooted_paths_untouched() {
         let dirs = vec![fixture_vault()];
+        // Rooted on every platform. On Windows `/etc/hosts` is *not*
+        // `is_absolute` (no drive), and it used to come back as `C:/etc/hosts`.
         assert_eq!(resolve_with(&dirs, "/etc/hosts"), "/etc/hosts");
+        #[cfg(windows)]
+        assert_eq!(resolve_with(&dirs, r"C:\Windows\System32"), r"C:\Windows\System32");
     }
 
     #[test]
     fn relative_path_resolves_to_existing_dir() {
         let dirs = vec![PathBuf::from("/nonexistent-vault"), fixture_vault()];
         let resolved = resolve_with(&dirs, "Note A.md");
-        assert!(resolved.ends_with("mini_vault/Note A.md"), "{}", resolved);
+        assert!(ends_with_path(&resolved, "mini_vault/Note A.md"), "{}", resolved);
         assert!(std::path::Path::new(&resolved).exists());
     }
 
@@ -5720,7 +5736,7 @@ mod base_dir_tests {
         let mut args = serde_json::json!({"file_paths": ["Note A.md", "/abs/x.md"]});
         apply_base_dirs_with(&dirs, &mut args);
         let arr = args["file_paths"].as_array().unwrap();
-        assert!(arr[0].as_str().unwrap().ends_with("mini_vault/Note A.md"));
+        assert!(ends_with_path(arr[0].as_str().unwrap(), "mini_vault/Note A.md"));
         assert_eq!(arr[1], "/abs/x.md");
     }
 
@@ -5732,7 +5748,7 @@ mod base_dir_tests {
         assert_eq!(args["source"], "https://example.com");
         let mut args = serde_json::json!({"source": "Note A.md"});
         apply_base_dirs_with(&dirs, &mut args);
-        assert!(args["source"].as_str().unwrap().ends_with("mini_vault/Note A.md"));
+        assert!(ends_with_path(args["source"].as_str().unwrap(), "mini_vault/Note A.md"));
     }
 
     #[test]
