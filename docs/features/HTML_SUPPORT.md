@@ -88,6 +88,32 @@ The server automatically detects HTML-based files by extension:
 - Normalizes heading levels
 - Preserves blockquotes and formatted text
 
+## Format and Encoding Detection
+
+`convert_from_source` does **not** rely on the file extension alone. It reads
+the source as bytes and picks the format from, in order: an explicit
+`file_type`, the `Content-Disposition` filename, the URL/file extension, the
+`Content-Type` header, and finally a content sniff. That means a URL with no
+extension at all (`https://example.com`) is correctly converted as HTML rather
+than dumped into a code fence.
+
+The character encoding is chosen the way a browser chooses it: a byte-order
+mark, then the declared charset (HTTP header, MIME part, or the webarchive's
+`TextEncodingName`), then an in-document `<meta charset>`, then UTF-8 falling
+back to windows-1252. A Shift_JIS or Latin-1 page converts correctly instead of
+failing to decode.
+
+By default the HTML path also:
+
+- strips `script`/`style`/`noscript`/`template` so their text cannot leak into
+  the Markdown (`strip_scripts: false` to disable);
+- rewrites relative `href`/`src`/`srcset`/`poster` values to absolute URLs
+  against the document's own address, honouring `<base href>`
+  (`resolve_relative_urls: false` to disable).
+
+For local files nothing is rewritten — a relative link there points at a
+sibling file and is more useful left alone.
+
 ## Usage Examples
 
 ### Convert a local HTML file
@@ -104,6 +130,13 @@ echo '{"jsonrpc":"2.0","id":"2","method":"tools/call","params":{"name":"convert_
 ```bash
 echo '{"jsonrpc":"2.0","id":"3","method":"tools/call","params":{"name":"convert_file","arguments":{"file_path":"saved_page.mhtml"}}}' | ./to_markdown_mcp
 ```
+
+MHTML is a MIME `multipart/related` message, and browsers write its parts
+`quoted-printable` or `base64` encoded. Parts are MIME-decoded (including
+per-part charsets) before conversion, and on a multi-frame archive the part
+named by `Snapshot-Content-Location` is used as the page rather than whichever
+`text/html` part happens to come first. Pass `include_resource_manifest: true`
+to prepend a table of the images, stylesheets, and frames stored alongside it.
 
 ### Convert with explicit title
 ```bash

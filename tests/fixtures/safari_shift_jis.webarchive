@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>WebMainResource</key>
+	<dict>
+		<key>WebResourceData</key>
+		<data>
+		PCFET0NUWVBFIGh0bWw+PGh0bWwgbGFuZz0iamEiPjxoZWFkPjx0aXRsZT6D
+		ZYNYg2eDeYFbg1c8L3RpdGxlPjxzY3JpcHQ+dmFyIHQ9Im11c3Qtbm90LWFw
+		cGVhciI7PC9zY3JpcHQ+PC9oZWFkPjxib2R5PjxoMT6DZYNYg2eDeYFbg1c8
+		L2gxPjxwPoKxguqCzVNoaWZ0X0pJU4LFlduRtoKzguqCvYN5gVuDV4LFgreB
+		QjwvcD48cD48YSBocmVmPSIvYWJvdXQiPonvjtCKVJd2PC9hPjwvcD48aW1n
+		IHNyYz0iaW1hZ2VzL4ONg1MucG5nIiBhbHQ9IoONg1MiPjwvYm9keT48L2h0
+		bWw+
+		</data>
+		<key>WebResourceMIMEType</key>
+		<string>text/html</string>
+		<key>WebResourceTextEncodingName</key>
+		<string>Shift_JIS</string>
+		<key>WebResourceURL</key>
+		<string>https://example.jp/index.html</string>
+	</dict>
+	<key>WebSubresources</key>
+	<array>
+		<dict>
+			<key>WebResourceData</key>
+			<data>
+			iVBORw0KGgo=
+			</data>
+			<key>WebResourceMIMEType</key>
+			<string>image/png</string>
+			<key>WebResourceURL</key>
+			<string>https://example.jp/images/ロゴロゴロゴロゴロゴロゴロゴロゴロゴロゴロゴロゴ.png</string>
+		</dict>
+	</array>
+</dict>
+</plist>

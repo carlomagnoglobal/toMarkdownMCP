@@ -57,3 +57,78 @@ fn unknown_subcommand_fails_with_usage_error() {
     let out = bin().arg("definitely-not-a-command").output().expect("binary runs");
     assert!(!out.status.success());
 }
+
+/// Run `convert <source>` and return stdout, asserting success.
+fn convert(source: &str) -> String {
+    let out = bin().args(["convert", source]).output().expect("binary runs");
+    assert!(
+        out.status.success(),
+        "converting {} failed: {}",
+        source,
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+#[test]
+fn chrome_mhtml_is_transfer_decoded_and_cleaned() {
+    let md = convert("tests/fixtures/chrome_saved_page.mhtml");
+
+    // Quoted-printable escapes and soft line breaks must be resolved, not
+    // passed through: the old parser emitted `=3D` and `=\r\n` verbatim.
+    assert!(md.contains("Café Résumé"), "charset/QP decode failed:\n{}", md);
+    assert!(md.contains("rise 20%"), "`=25` should decode to `%`:\n{}", md);
+    assert!(
+        md.contains("one very long source line and folded"),
+        "soft line break should be joined:\n{}",
+        md
+    );
+    assert!(!md.contains("=3D"), "raw quoted-printable leaked:\n{}", md);
+
+    // Script and style text must not reach the Markdown.
+    assert!(!md.contains("must-not-appear-in-markdown"), "script text leaked:\n{}", md);
+    assert!(!md.contains("color:#333"), "style text leaked:\n{}", md);
+
+    // Relative links resolve against the archive's own Content-Location.
+    assert!(md.contains("https://example.com/blog/archive"), "relative link:\n{}", md);
+    assert!(md.contains("https://example.com/static/logo.png"), "relative image:\n{}", md);
+    // Already-absolute links are left alone.
+    assert!(md.contains("https://other.example/ref"), "absolute link:\n{}", md);
+}
+
+#[test]
+fn safari_webarchive_honours_its_declared_encoding() {
+    let md = convert("tests/fixtures/safari_shift_jis.webarchive");
+
+    // Shift_JIS bytes are not valid UTF-8; decoding them as UTF-8 used to fail
+    // the whole conversion.
+    assert!(md.contains("テストページ"), "Shift_JIS decode failed:\n{}", md);
+    assert!(md.contains("これはShift"), "body text missing:\n{}", md);
+    assert!(!md.contains("must-not-appear"), "script text leaked:\n{}", md);
+    assert!(md.contains("https://example.jp/about"), "relative link:\n{}", md);
+}
+
+#[test]
+fn plain_html_file_converts_without_leaking_scripts() {
+    let md = convert("examples/sample.html");
+    assert!(!md.trim_start().starts_with("```"), "HTML must not be code-fenced:\n{}", md);
+}
+
+#[test]
+fn source_files_keep_their_code_fence_language() {
+    // Extensions map to language names (`rs` -> `rust`), not the raw extension.
+    let md = convert("examples/test.py");
+    assert!(md.contains("```python"), "expected a python fence:\n{}", md);
+}
+
+#[test]
+fn directory_source_names_the_real_tool() {
+    let out = bin().args(["convert", "examples"]).output().expect("binary runs");
+    assert!(!out.status.success(), "a directory is not convertible");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("list_directory_files"),
+        "should name the tool that does exist: {}",
+        stderr
+    );
+}

@@ -47,11 +47,11 @@ pub async fn fetch_from_source(source: &SourceType) -> Result<String> {
                 .map_err(|e| anyhow!("Failed to read file '{}': {}", path, e))
         }
         SourceType::Url(url) => fetch_from_url(url).await,
-        SourceType::Directory(_) => {
-            Err(anyhow!(
-                "Directory source type requires using list_files_in_directory instead"
-            ))
-        }
+        SourceType::Directory(path) => Err(anyhow!(
+            "'{}' is a directory. Use list_directory_files to enumerate it, \
+             then convert individual files.",
+            path
+        )),
         SourceType::Stdin => fetch_from_stdin(),
     }
 }
