@@ -226,19 +226,19 @@ fn sweep_stale_profiles() {
 /// root, which is the default user in most container images, so a
 /// `docker run --user root` would otherwise fail to launch at all.
 fn needs_no_sandbox() -> bool {
-    if std::env::var("CHROME_NO_SANDBOX").is_ok_and(|v| v != "0") {
-        return true;
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        // /proc/self is owned by the calling process's uid; absent on
-        // non-Linux unices, where we simply assume a sandbox is usable.
-        return std::fs::metadata("/proc/self")
-            .map(|m| m.uid() == 0)
-            .unwrap_or(false);
-    }
-    #[cfg(not(unix))]
+    std::env::var("CHROME_NO_SANDBOX").is_ok_and(|v| v != "0") || running_as_root()
+}
+
+#[cfg(unix)]
+fn running_as_root() -> bool {
+    use std::os::unix::fs::MetadataExt;
+    // /proc/self is owned by the calling process's uid. Absent on non-Linux
+    // unices, where we assume a sandbox is usable.
+    std::fs::metadata("/proc/self").is_ok_and(|m| m.uid() == 0)
+}
+
+#[cfg(not(unix))]
+fn running_as_root() -> bool {
     false
 }
 
