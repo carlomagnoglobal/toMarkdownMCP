@@ -9,6 +9,28 @@ All notable changes to toMarkdownMCP.
 - **Drop into notes**: Drag files, images, or URLs into the note editor to add content. Image files are instantly embedded into the vault's attachment folder; other files and URLs show a four-action dialog (Copy into vault & link / Link original location / Convert to new linked note / Convert inline, with oversized content requiring confirmation). Multi-file drops apply a single action to all files. Safari/browser image drags download and embed, with a link fallback if offline.
 - **Link localization**: Right-click external links or remote images in the reader to "Store in vault" (download and rewrite the link) or "Convert to markdown note" (create an Imports/ note and rewrite as a wikilink). Palette command "Localize External Links…" scans the entire note for external targets, lists them with per-item actions (images default to Store, links default to Skip), and processes sequentially with failure tolerance.
 
+## v0.3.8 — 2026-08-04
+
+### Fixed — `cargo install` failed on a fresh Linux machine
+
+`reqwest`'s default TLS backend (`default-tls`) links `native-tls`, which on
+Linux needs a system OpenSSL plus the `pkg-config` build tool. Neither is
+present on a minimal Debian/Ubuntu image, so `cargo install to_markdown_mcp`
+failed there with a build-script error that gave no hint the fix was an `apt`
+package — `error: failed to run custom build command for openssl-sys`,
+`pkg-config` not found.
+
+Switched to `rustls-tls-native-roots`: a pure-Rust TLS stack with no system
+library dependency, so `cargo install` now works on a bare machine with only
+the Rust toolchain. It still trusts the OS certificate store rather than a
+bundled root list (`rustls-tls-webpki-roots` would not), matching
+`native-tls`'s behaviour — so this does not change which certificate
+authorities are trusted, including custom internal CAs some environments
+install into the OS store.
+
+Verified `openssl-sys` and `native-tls` no longer appear anywhere in the
+dependency tree, on every target — not just the Linux one that failed.
+
 ## v0.3.7 — 2026-08-04
 
 Version bump only. No functional changes since v0.3.0 — the code, the tool

@@ -9,7 +9,7 @@ uninlined_format_args = "allow"
 
 [package]
 name = "to_markdown_mcp"
-version = "0.3.7"
+version = "0.3.8"
 edition = "2021"
 rust-version = "1.88"
 description = "MCP server converting anything to Markdown — documents, office files, live web pages (Chromium), Obsidian vaults — plus RAG tools and token analytics. Includes a terminal Markdown viewer."
@@ -30,7 +30,13 @@ thiserror = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 uuid = { version = "1", features = ["v4", "serde"] }
-reqwest = "0.11"
+# default-tls (the crate default) links native-tls, which on Linux needs a
+# system OpenSSL plus the `pkg-config` build tool — absent on a minimal
+# Debian/Ubuntu image, so `cargo install to_markdown_mcp` fails there with no
+# hint that the fix is an apt package. rustls-tls-native-roots is a pure-Rust
+# TLS stack with no system dependency, while still trusting the OS certificate
+# store (matching native-tls's behavior) rather than a bundled root list.
+reqwest = { version = "0.11", default-features = false, features = ["rustls-tls-native-roots"] }
 url = "2"
 encoding_rs = "0.8"
 html2md = "0.2"
