@@ -9,6 +9,25 @@ All notable changes to toMarkdownMCP.
 - **Drop into notes**: Drag files, images, or URLs into the note editor to add content. Image files are instantly embedded into the vault's attachment folder; other files and URLs show a four-action dialog (Copy into vault & link / Link original location / Convert to new linked note / Convert inline, with oversized content requiring confirmation). Multi-file drops apply a single action to all files. Safari/browser image drags download and embed, with a link fallback if offline.
 - **Link localization**: Right-click external links or remote images in the reader to "Store in vault" (download and rewrite the link) or "Convert to markdown note" (create an Imports/ note and rewrite as a wikilink). Palette command "Localize External Links…" scans the entire note for external targets, lists them with per-item actions (images default to Store, links default to Skip), and processes sequentially with failure tolerance.
 
+## v0.4.0 — 2026-12-15
+
+### Security — dependency upgrade
+
+- Upgraded all direct dependencies to their latest releases, clearing the 19 vulnerabilities `cargo audit` reported (in `zip`, `quick-xml`, `calamine`, `lopdf`, `rustls`, `rustls-webpki`, `h2`, `zstd-safe`).
+- Replaced the deprecated `serde_yaml` with its maintained fork `serde_norway`.
+- **Minimum Rust version is now 1.98.** The Docker image moved to Debian trixie.
+
+### Fixed
+
+- Code block language detection could give a different answer on each run when two languages scored equally. Ties now resolve in a fixed order.
+- Re-enabled four ignored tests.
+
+### Changed
+
+- `Cargo.lock` is committed and release builds use `--locked`.
+- CI audits dependencies on every push and pull request, and weekly.
+- Removed the leftover GUI release workflow and Docker stub (the GUI lives in its own repository).
+
 ## v0.3.8 — 2026-08-04
 
 ### Fixed — `cargo install` failed on a fresh Linux machine

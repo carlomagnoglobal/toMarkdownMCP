@@ -51,7 +51,7 @@ fn convert_eml(path: &Path) -> Result<String> {
 
     // Headers as YAML frontmatter.
     out.push_str("---\n");
-    if let Some(subject) = message.subject() {
+    if let Some(subject) = message.subject().filter(|s| !s.is_empty()) {
         out.push_str(&format!("subject: {}\n", yaml_escape(subject)));
     }
     let from = format_addresses(message.from());
@@ -67,7 +67,7 @@ fn convert_eml(path: &Path) -> Result<String> {
     }
     out.push_str("---\n\n");
 
-    if let Some(subject) = message.subject() {
+    if let Some(subject) = message.subject().filter(|s| !s.is_empty()) {
         out.push_str(&format!("# {}\n\n", subject));
     }
 
@@ -84,12 +84,12 @@ fn convert_eml(path: &Path) -> Result<String> {
 }
 
 /// Format a mail-parser address header into a readable string.
-fn format_addresses(addr: Option<&mail_parser::Address>) -> String {
+fn format_addresses(addr: Option<mail_parser::AddressList>) -> String {
     let Some(addr) = addr else {
         return String::new();
     };
     let mut parts: Vec<String> = Vec::new();
-    for a in addr.iter() {
+    for a in addr.mailboxes() {
         match (a.name(), a.address()) {
             (Some(name), Some(email)) => parts.push(format!("{} <{}>", name, email)),
             (None, Some(email)) => parts.push(email.to_string()),
@@ -251,8 +251,10 @@ pub fn feed_bytes_to_markdown(bytes: &[u8]) -> Result<String> {
         if let Some(link) = entry.links.first() {
             out.push_str(&format!("[{}]({})\n\n", link.href, link.href));
         }
-        if let Some(published) = entry.published {
-            out.push_str(&format!("_Published: {}_\n\n", published));
+        if let Some(published) = &entry.published {
+            // feed-rs keeps the feed's own offset; report the date in UTC.
+            let utc = published.timestamp().strftime("%Y-%m-%d %H:%M:%S%.f UTC");
+            out.push_str(&format!("_Published: {}_\n\n", utc));
         }
 
         // Prefer full content, fall back to summary.
@@ -271,6 +273,21 @@ pub fn feed_bytes_to_markdown(bytes: &[u8]) -> Result<String> {
         return Ok("_(empty feed)_\n".to_string());
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod dependency_output_tests {
+    use super::*;
+
+    #[test]
+    fn feed_dates_are_reported_in_utc() {
+        let path = std::env::temp_dir().join(format!("feed-date-{}.rss", std::process::id()));
+        std::fs::write(&path, "<rss version=\"2.0\"><channel><title>T</title><item><title>A</title>\
+            <pubDate>Mon, 05 Jan 2026 10:30:00 +0200</pubDate></item></channel></rss>").unwrap();
+        let md = convert_feed(&path);
+        std::fs::remove_file(&path).ok();
+        assert!(md.unwrap().contains("_Published: 2026-01-05 08:30:00 UTC_"));
+    }
 }
 
 #[cfg(test)]

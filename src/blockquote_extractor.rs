@@ -215,7 +215,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore]
     fn test_extract_blockquote_with_footer() {
         let html = r#"
             <blockquote>
@@ -268,7 +267,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore]
     fn test_blockquote_depth() {
         let blockquote = Blockquote {
             content: "Nested quote".to_string(),
@@ -280,7 +278,7 @@ mod tests {
 
         let markdown = blockquote_to_markdown(&blockquote);
         // Nested blockquotes have repeated > > prefix
-        assert!(markdown.contains(">> "));
+        assert!(markdown.starts_with("> > "));
     }
 
     #[test]
@@ -356,7 +354,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore]
     fn test_blockquote_depth_level() {
         let bq1 = Blockquote {
             content: "Quote".to_string(),
@@ -378,7 +375,7 @@ mod tests {
         let md3 = blockquote_to_markdown(&bq3);
 
         assert!(md1.starts_with("> "));
-        assert!(md3.starts_with(">>> "));
+        assert!(md3.starts_with("> > > "));
     }
 
     #[test]

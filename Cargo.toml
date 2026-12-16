@@ -3,15 +3,15 @@ members = ["."]
 # GUI is now in a separate repository: github.com/carlomagnoglobal/toMarkdown-viewer
 
 [workspace.lints.clippy]
-# On by default in clippy 1.88 (our pinned MSRV toolchain) but pure style
+# On by default in clippy 1.98 (our pinned MSRV toolchain) but pure style
 # churn across the codebase; newer clippys demoted it again.
 uninlined_format_args = "allow"
 
 [package]
 name = "to_markdown_mcp"
-version = "0.3.8"
+version = "0.4.0"
 edition = "2021"
-rust-version = "1.88"
+rust-version = "1.98"
 description = "MCP server converting anything to Markdown — documents, office files, live web pages (Chromium), Obsidian vaults — plus RAG tools and token analytics. Includes a terminal Markdown viewer."
 license = "MIT"
 repository = "https://github.com/carlomagnoglobal/toMarkdownMCP"
@@ -26,17 +26,16 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
-thiserror = "1"
+thiserror = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 uuid = { version = "1", features = ["v4", "serde"] }
-# default-tls (the crate default) links native-tls, which on Linux needs a
-# system OpenSSL plus the `pkg-config` build tool — absent on a minimal
-# Debian/Ubuntu image, so `cargo install to_markdown_mcp` fails there with no
-# hint that the fix is an apt package. rustls-tls-native-roots is a pure-Rust
-# TLS stack with no system dependency, while still trusting the OS certificate
-# store (matching native-tls's behavior) rather than a bundled root list.
-reqwest = { version = "0.11", default-features = false, features = ["rustls-tls-native-roots"] }
+# default-tls (the crate default) can pull in system build dependencies, so
+# default features stay off. `rustls` is a Rust TLS stack with no system OpenSSL
+# requirement (so `cargo install to_markdown_mcp` works on a minimal
+# Debian/Ubuntu image) and verifies certificates against the OS certificate
+# store. The other features keep behavior that reqwest 0.11 included implicitly.
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2", "charset", "system-proxy"] }
 url = "2"
 encoding_rs = "0.8"
 html2md = "0.2"
@@ -45,31 +44,33 @@ html2md = "0.2"
 # preserves source attribute order. Without it, Rust's per-process HashMap seed
 # reorders attributes on every run and converting the same page twice produces
 # a spurious diff.
-scraper = { version = "0.17", features = ["deterministic"] }
+scraper = { version = "0.29", features = ["deterministic"] }
 mime_guess = "2"
 plist = "1"
-pdf-extract = "0.7"
-zip = "0.6"
-quick-xml = "0.31"
-calamine = "0.24"
+pdf-extract = "0.12"
+zip = "9.9"
+quick-xml = "0.42"
+calamine = "0.40"
 csv = "1"
-mail-parser = "0.9"
+mail-parser = "1.0"
 epub = "2"
 mobi = "0.8"
-feed-rs = "1"
-msg_parser = "0.1"
+feed-rs = "3"
+msg_parser = "0.3"
 chromiumoxide = "0.9"
 futures = "0.3"
 once_cell = "1"
-serde_yaml = "0.9"
+# Maintained fork of the deprecated serde_yaml, aliased so call sites are unchanged.
+serde_yaml = { package = "serde_norway", version = "0.9" }
 chrono = "0.4"
-ratatui = "0.29"
-crossterm = "0.28"
+ratatui = "0.30"
+crossterm = "0.29"
 unicode-width = "0.2"
-syntect = { version = "5", default-features = false, features = ["default-fancy"] }
-tiktoken-rs = "0.6"
-tokenizers = { version = "0.20", default-features = false, features = ["onig"] }
-fastembed = { version = "4", optional = true }
+syntect = { version = "5", default-features = false, features = ["parsing", "default-syntaxes", "default-themes", "regex-fancy"] }
+tiktoken-rs = "0.12"
+tokenizers = { version = "1", default-features = false, features = ["serialize", "convert", "normalizers", "bpe", "unigram", "wordpiece", "wordlevel", "unicode-scripts", "regex"] }
+# rustls here too, so the feature needs no system OpenSSL.
+fastembed = { version = "7", optional = true, default-features = false, features = ["ort-download-binaries-rustls-tls", "hf-hub-rustls-tls", "onig"] }
 
 [features]
 default = []
