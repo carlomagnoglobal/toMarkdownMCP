@@ -90,7 +90,7 @@ fn docx_xml_to_markdown(xml: &str) -> String {
     use quick_xml::Reader;
 
     let mut reader = Reader::from_str(xml);
-    reader.trim_text(false);
+    reader.config_mut().trim_text(false);
 
     let mut out = String::new();
     let mut para_text = String::new();
@@ -104,6 +104,7 @@ fn docx_xml_to_markdown(xml: &str) -> String {
     let mut run_bold = false;
     let mut run_italic = false;
     let mut in_text = false;
+    let mut run_text = String::new();
 
     let mut buf = Vec::new();
     loop {
@@ -112,62 +113,70 @@ fn docx_xml_to_markdown(xml: &str) -> String {
                 let name = e.name();
                 let local = name.local_name();
                 match local.as_ref() {
-                    b"p" => {
+                    "p" => {
                         para_text.clear();
                         para_style = None;
                         is_list = false;
                     }
-                    b"pStyle" => {
-                        if let Some(val) = attr_value(&e, b"val") {
+                    "pStyle" => {
+                        if let Some(val) = attr_value(&e, "val") {
                             para_style = Some(val);
                         }
                     }
-                    b"numPr" => {
+                    "numPr" => {
                         is_list = true;
                     }
-                    b"r" => {
+                    "r" => {
                         // Reset run formatting at the start of each run; runs
                         // without an explicit <w:rPr> inherit no formatting.
                         run_bold = false;
                         run_italic = false;
                     }
-                    b"rPr" => {
+                    "rPr" => {
                         in_run_props = true;
                         run_bold = false;
                         run_italic = false;
                     }
-                    b"b" => {
+                    "b" => {
                         if in_run_props {
                             run_bold = attr_toggle(&e);
                         }
                     }
-                    b"i" => {
+                    "i" => {
                         if in_run_props {
                             run_italic = attr_toggle(&e);
                         }
                     }
-                    b"t" => {
+                    "t" => {
                         in_text = true;
                         bold = run_bold;
                         italic = run_italic;
                     }
-                    b"tab" => para_text.push('\t'),
-                    b"br" => para_text.push_str("  \n"),
+                    "tab" => para_text.push('\t'),
+                    "br" => para_text.push_str("  \n"),
                     _ => {}
                 }
             }
             Ok(Event::Text(t)) => {
                 if in_text {
-                    let text = t.unescape().unwrap_or_default().into_owned();
-                    para_text.push_str(&decorate(&text, bold, italic));
+                    run_text.push_str(&t.into_inner());
+                }
+            }
+            Ok(Event::GeneralRef(r)) => {
+                if in_text {
+                    push_reference(&mut run_text, &r);
                 }
             }
             Ok(Event::End(e)) => {
                 let name = e.name();
                 match name.local_name().as_ref() {
-                    b"rPr" => in_run_props = false,
-                    b"t" => in_text = false,
-                    b"p" => {
+                    "rPr" => in_run_props = false,
+                    "t" => {
+                        para_text.push_str(&decorate(&run_text, bold, italic));
+                        run_text.clear();
+                        in_text = false;
+                    }
+                    "p" => {
                         flush_paragraph(&mut out, &para_text, &para_style, is_list);
                     }
                     _ => {}
@@ -181,6 +190,21 @@ fn docx_xml_to_markdown(xml: &str) -> String {
     }
 
     out.trim_end().to_string() + "\n"
+}
+
+/// Append the character an entity reference (`&amp;`, `&#233;`) stands for.
+/// quick-xml reports these separately from the surrounding text. An entity it
+/// cannot resolve is kept as written rather than dropped.
+pub(crate) fn push_reference(out: &mut String, reference: &quick_xml::events::BytesRef) {
+    if let Ok(Some(ch)) = reference.resolve_char_ref() {
+        out.push(ch);
+    } else if let Some(value) = quick_xml::escape::resolve_predefined_entity(reference) {
+        out.push_str(value);
+    } else {
+        out.push('&');
+        out.push_str(reference);
+        out.push(';');
+    }
 }
 
 fn decorate(text: &str, bold: bool, italic: bool) -> String {
@@ -229,10 +253,10 @@ fn heading_level(style: &str) -> Option<usize> {
 }
 
 /// Read an attribute by local name from a start/empty element.
-fn attr_value(e: &quick_xml::events::BytesStart, key: &[u8]) -> Option<String> {
+fn attr_value(e: &quick_xml::events::BytesStart, key: &str) -> Option<String> {
     e.attributes().flatten().find_map(|a| {
         if a.key.local_name().as_ref() == key {
-            Some(String::from_utf8_lossy(&a.value).into_owned())
+            Some(a.value.into_owned())
         } else {
             None
         }
@@ -242,9 +266,27 @@ fn attr_value(e: &quick_xml::events::BytesStart, key: &[u8]) -> Option<String> {
 /// Interpret a WordprocessingML toggle property (`<w:b/>`, `<w:b w:val="true"/>`,
 /// or `<w:b w:val="false"/>`).
 fn attr_toggle(e: &quick_xml::events::BytesStart) -> bool {
-    match attr_value(e, b"val") {
+    match attr_value(e, "val") {
         None => true,
         Some(v) => !matches!(v.as_str(), "false" | "0" | "off"),
+    }
+}
+
+#[cfg(test)]
+mod entity_tests {
+    use super::*;
+
+    #[test]
+    fn docx_keeps_entities_inside_a_formatted_run() {
+        let xml = "<w:p><w:r><w:rPr><w:b/></w:rPr>\
+                   <w:t>R&amp;D &lt;x&gt; caf&#233;</w:t></w:r></w:p>";
+        assert_eq!(docx_xml_to_markdown(xml), "**R&D <x> café**\n");
+    }
+
+    #[test]
+    fn odt_keeps_entities() {
+        let xml = "<text:p>R&amp;D &lt;x&gt; caf&#xe9;</text:p>";
+        assert_eq!(odt_xml_to_markdown(xml), "R&D <x> café\n");
     }
 }
 
@@ -264,7 +306,7 @@ fn odt_xml_to_markdown(xml: &str) -> String {
     use quick_xml::Reader;
 
     let mut reader = Reader::from_str(xml);
-    reader.trim_text(false);
+    reader.config_mut().trim_text(false);
 
     let mut out = String::new();
     let mut text = String::new();
@@ -277,29 +319,34 @@ fn odt_xml_to_markdown(xml: &str) -> String {
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(e)) => match e.name().local_name().as_ref() {
-                b"h" => {
+                "h" => {
                     capture = true;
                     text.clear();
-                    heading_lvl = attr_value(&e, b"outline-level")
+                    heading_lvl = attr_value(&e, "outline-level")
                         .and_then(|v| v.parse::<usize>().ok())
                         .map(|n| n.clamp(1, 6));
                 }
-                b"p" => {
+                "p" => {
                     capture = true;
                     text.clear();
                     heading_lvl = None;
                 }
-                b"list" => list_depth += 1,
-                b"list-item" => is_list_item = true,
+                "list" => list_depth += 1,
+                "list-item" => is_list_item = true,
                 _ => {}
             },
             Ok(Event::Text(t)) => {
                 if capture {
-                    text.push_str(&t.unescape().unwrap_or_default());
+                    text.push_str(&t.into_inner());
+                }
+            }
+            Ok(Event::GeneralRef(r)) => {
+                if capture {
+                    push_reference(&mut text, &r);
                 }
             }
             Ok(Event::End(e)) => match e.name().local_name().as_ref() {
-                b"h" | b"p" => {
+                "h" | "p" => {
                     let trimmed = text.trim();
                     if !trimmed.is_empty() {
                         if let Some(lvl) = heading_lvl {
@@ -319,8 +366,8 @@ fn odt_xml_to_markdown(xml: &str) -> String {
                     }
                     capture = false;
                 }
-                b"list" => list_depth = list_depth.saturating_sub(1),
-                b"list-item" => is_list_item = false,
+                "list" => list_depth = list_depth.saturating_sub(1),
+                "list-item" => is_list_item = false,
                 _ => {}
             },
             Ok(Event::Eof) => break,

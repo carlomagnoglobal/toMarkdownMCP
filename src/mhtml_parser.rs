@@ -12,7 +12,7 @@
 //! self-contained scanner covers files it cannot make sense of.
 
 use anyhow::{anyhow, Result};
-use mail_parser::{MessageParser, MimeHeaders, PartType};
+use mail_parser::{MessageParser, PartKind};
 
 use crate::html_converter::decode_html_bytes;
 
@@ -63,21 +63,23 @@ fn parse_mime(bytes: &[u8]) -> Option<MhtmlDocument> {
     // present names the *root* document, which matters for framed pages where
     // several parts are text/html.
     let snapshot = message
-        .header_raw("Snapshot-Content-Location")
+        .headers()
+        .get("Snapshot-Content-Location")
+        .and_then(|header| std::str::from_utf8(header.raw_value()).ok())
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .or_else(|| message.content_location())
+        .or_else(|| message.root_part().content_location())
         .map(str::to_string);
 
     let root_id = pick_root_part(&message, snapshot.as_deref())?;
-    let root = message.parts.get(root_id)?;
+    let root = message.part(root_id)?;
 
-    let html = match &root.body {
-        // mail_parser already transfer-decoded and charset-decoded text parts.
-        PartType::Html(text) | PartType::Text(text) => text.to_string(),
+    let html = match root.text() {
+        // Text parts come back transfer-decoded and charset-decoded.
+        Some(text) => text.into_owned(),
         // A part typed as anything else still holds the raw bytes; decode it
         // the way a browser would.
-        _ => decode_html_bytes(root.contents(), part_charset(root).as_deref()),
+        None => decode_html_bytes(&root.decoded(), part_charset(&root).as_deref()),
     };
 
     let base_url = root
@@ -88,14 +90,12 @@ fn parse_mime(bytes: &[u8]) -> Option<MhtmlDocument> {
         .or(snapshot);
 
     let resources = message
-        .parts
-        .iter()
-        .enumerate()
-        .filter(|(id, part)| *id != root_id && !matches!(part.body, PartType::Multipart(_)))
-        .map(|(_, part)| ArchiveResource {
-            url: resource_url(part),
-            mime_type: part_mime(part),
-            size: part.len(),
+        .parts()
+        .filter(|part| part.id() != root_id && !part.is_multipart())
+        .map(|part| ArchiveResource {
+            url: resource_url(&part),
+            mime_type: part_mime(&part),
+            size: part.decoded_len(),
         })
         .collect();
 
@@ -109,40 +109,36 @@ fn parse_mime(bytes: &[u8]) -> Option<MhtmlDocument> {
 /// `multipart/related` archive mail_parser treats only the first part as the
 /// body and files the remaining frames as attachments — so on a framed page the
 /// real article is not in `html_body` at all.
-fn pick_root_part(message: &mail_parser::Message, snapshot: Option<&str>) -> Option<usize> {
+fn pick_root_part(message: &mail_parser::Message, snapshot: Option<&str>) -> Option<mail_parser::PartId> {
     if let Some(location) = snapshot {
-        let matched = message
-            .parts
-            .iter()
-            .position(|part| {
-                is_html_part(part)
-                    && part
-                        .content_location()
-                        .is_some_and(|l| l.trim().eq_ignore_ascii_case(location))
-            });
-        if matched.is_some() {
-            return matched;
+        let matched = message.parts().find(|part| {
+            is_html_part(part)
+                && part
+                    .content_location()
+                    .is_some_and(|l| l.trim().eq_ignore_ascii_case(location))
+        });
+        if let Some(part) = matched {
+            return Some(part.id());
         }
     }
     message
-        .html_body
-        .first()
-        .copied()
-        .or_else(|| message.parts.iter().position(is_html_part))
+        .html_body()
+        .next()
+        .or_else(|| message.parts().find(is_html_part))
         // A single-part archive whose body was typed text/plain still holds the
         // page; prefer it over failing outright.
-        .or_else(|| message.text_body.first().copied())
+        .or_else(|| message.text_body().next())
+        .map(|part| part.id())
 }
 
 fn is_html_part(part: &mail_parser::MessagePart) -> bool {
-    if matches!(part.body, PartType::Html(_)) {
+    if matches!(part.kind(), PartKind::Html) {
         return true;
     }
     part.content_type().is_some_and(|ct| {
-        ct.c_type.eq_ignore_ascii_case("text")
+        ct.ctype().eq_ignore_ascii_case("text")
             && ct
-                .c_subtype
-                .as_ref()
+                .subtype()
                 .is_some_and(|sub| sub.eq_ignore_ascii_case("html") || sub.eq_ignore_ascii_case("xhtml"))
     })
 }
@@ -155,9 +151,9 @@ fn part_charset(part: &mail_parser::MessagePart) -> Option<String> {
 
 fn part_mime(part: &mail_parser::MessagePart) -> String {
     match part.content_type() {
-        Some(ct) => match &ct.c_subtype {
-            Some(sub) => format!("{}/{}", ct.c_type, sub),
-            None => ct.c_type.to_string(),
+        Some(ct) => match ct.subtype() {
+            Some(sub) => format!("{}/{}", ct.ctype(), sub),
+            None => ct.ctype().to_string(),
         },
         None => "application/octet-stream".to_string(),
     }

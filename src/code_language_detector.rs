@@ -78,14 +78,15 @@ const CLASS_PATTERNS: &[(&str, &str)] = &[
 
 /// Analyze code content to detect language
 pub struct LanguageDetector {
-    signature_patterns: HashMap<&'static str, Vec<&'static str>>,
+    /// In declaration order, which also breaks ties: the first language wins.
+    signature_patterns: Vec<(&'static str, Vec<&'static str>)>,
 }
 
 impl LanguageDetector {
     /// Create a new language detector
     pub fn new() -> Self {
         let mut detector = LanguageDetector {
-            signature_patterns: HashMap::new(),
+            signature_patterns: Vec::new(),
         };
         detector.init_patterns();
         detector
@@ -94,7 +95,7 @@ impl LanguageDetector {
     /// Initialize language signature patterns
     fn init_patterns(&mut self) {
         // Rust patterns
-        self.signature_patterns.insert(
+        self.signature_patterns.push((
             "rust",
             vec![
                 "fn ",
@@ -113,10 +114,10 @@ impl LanguageDetector {
                 "struct ",
                 "enum ",
             ],
-        );
+        ));
 
         // Python patterns
-        self.signature_patterns.insert(
+        self.signature_patterns.push((
             "python",
             vec![
                 "def ",
@@ -135,10 +136,10 @@ impl LanguageDetector {
                 "print(",
                 ":",
             ],
-        );
+        ));
 
         // JavaScript patterns
-        self.signature_patterns.insert(
+        self.signature_patterns.push((
             "javascript",
             vec![
                 "function ",
@@ -157,10 +158,10 @@ impl LanguageDetector {
                 "window.",
                 "require(",
             ],
-        );
+        ));
 
         // TypeScript patterns
-        self.signature_patterns.insert(
+        self.signature_patterns.push((
             "typescript",
             vec![
                 ": string",
@@ -175,10 +176,10 @@ impl LanguageDetector {
                 "export interface",
                 "generic",
             ],
-        );
+        ));
 
         // Go patterns
-        self.signature_patterns.insert(
+        self.signature_patterns.push((
             "go",
             vec![
                 "package ",
@@ -192,10 +193,10 @@ impl LanguageDetector {
                 "interface{}",
                 "fmt.",
             ],
-        );
+        ));
 
         // Java patterns
-        self.signature_patterns.insert(
+        self.signature_patterns.push((
             "java",
             vec![
                 "public class",
@@ -210,10 +211,10 @@ impl LanguageDetector {
                 "implements ",
                 "synchronized",
             ],
-        );
+        ));
 
         // C++ patterns
-        self.signature_patterns.insert(
+        self.signature_patterns.push((
             "cpp",
             vec![
                 "#include",
@@ -227,10 +228,10 @@ impl LanguageDetector {
                 "const ",
                 "nullptr",
             ],
-        );
+        ));
 
         // C# patterns
-        self.signature_patterns.insert(
+        self.signature_patterns.push((
             "csharp",
             vec![
                 "using ",
@@ -244,10 +245,10 @@ impl LanguageDetector {
                 "null",
                 "true;",
             ],
-        );
+        ));
 
         // PHP patterns
-        self.signature_patterns.insert(
+        self.signature_patterns.push((
             "php",
             vec![
                 "<?php",
@@ -261,10 +262,10 @@ impl LanguageDetector {
                 "->",
                 "=>",
             ],
-        );
+        ));
 
         // Ruby patterns
-        self.signature_patterns.insert(
+        self.signature_patterns.push((
             "ruby",
             vec![
                 "def ",
@@ -280,10 +281,10 @@ impl LanguageDetector {
                 "symbol",
                 "self.",
             ],
-        );
+        ));
 
         // SQL patterns
-        self.signature_patterns.insert(
+        self.signature_patterns.push((
             "sql",
             vec![
                 "SELECT ",
@@ -299,10 +300,10 @@ impl LanguageDetector {
                 "GROUP BY",
                 "ORDER BY",
             ],
-        );
+        ));
 
         // Bash patterns
-        self.signature_patterns.insert(
+        self.signature_patterns.push((
             "bash",
             vec![
                 "#!/bin/bash",
@@ -317,10 +318,10 @@ impl LanguageDetector {
                 "function",
                 "<<",
             ],
-        );
+        ));
 
         // HTML patterns
-        self.signature_patterns.insert(
+        self.signature_patterns.push((
             "html",
             vec![
                 "<!DOCTYPE",
@@ -334,10 +335,10 @@ impl LanguageDetector {
                 "class=",
                 "id=",
             ],
-        );
+        ));
 
         // CSS patterns
-        self.signature_patterns.insert(
+        self.signature_patterns.push((
             "css",
             vec![
                 "{",
@@ -353,10 +354,10 @@ impl LanguageDetector {
                 "#id",
                 "@media",
             ],
-        );
+        ));
 
         // JSON patterns
-        self.signature_patterns.insert(
+        self.signature_patterns.push((
             "json",
             vec![
                 "{",
@@ -369,10 +370,10 @@ impl LanguageDetector {
                 "false",
                 "null",
             ],
-        );
+        ));
 
         // YAML patterns
-        self.signature_patterns.insert(
+        self.signature_patterns.push((
             "yaml",
             vec![
                 "---",
@@ -385,10 +386,10 @@ impl LanguageDetector {
                 "list:",
                 "items:",
             ],
-        );
+        ));
 
         // Markdown patterns
-        self.signature_patterns.insert(
+        self.signature_patterns.push((
             "markdown",
             vec![
                 "#",
@@ -402,10 +403,10 @@ impl LanguageDetector {
                 "* ",
                 "`",
             ],
-        );
+        ));
 
         // XML patterns
-        self.signature_patterns.insert(
+        self.signature_patterns.push((
             "xml",
             vec![
                 "<?xml",
@@ -416,10 +417,10 @@ impl LanguageDetector {
                 "encoding=",
                 "xmlns",
             ],
-        );
+        ));
 
         // Dockerfile patterns
-        self.signature_patterns.insert(
+        self.signature_patterns.push((
             "dockerfile",
             vec![
                 "FROM ",
@@ -432,7 +433,7 @@ impl LanguageDetector {
                 "CMD ",
                 "ENTRYPOINT",
             ],
-        );
+        ));
     }
 
     /// Detect language from code content using signature patterns
@@ -583,7 +584,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore] // Probabilistic detection can be ambiguous with short code snippets
     fn test_detect_python() {
         let detector = LanguageDetector::new();
         let code = r#"def hello(name):
@@ -591,7 +591,17 @@ mod tests {
 
 if __name__ == "__main__":
     hello("World")"#;
-        assert_eq!(detector.detect_language(code), Some("python".to_string()));
+        assert_eq!(detector.detect_language(code).as_deref(), Some("python"));
+    }
+
+    #[test]
+    fn tied_scores_resolve_the_same_way_every_time() {
+        // Python and JSON both match four patterns here.
+        let code = "def f():\n    print({1, 2})\nif __name__ == \"__main__\": f()";
+        for _ in 0..50 {
+            let detector = LanguageDetector::new();
+            assert_eq!(detector.detect_language(code).as_deref(), Some("python"));
+        }
     }
 
     #[test]

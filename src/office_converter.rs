@@ -1,5 +1,6 @@
 use anyhow::{anyhow, Result};
 use std::io::Read;
+use crate::document_converter::push_reference;
 use std::path::Path;
 
 /// Extensions handled by this module.
@@ -164,8 +165,9 @@ fn convert_pptx(path: &Path) -> Result<String> {
     // Collect slide XML entry names, sorted by slide number.
     let mut slide_names: Vec<String> = archive
         .file_names()
+        .filter_map(|n| n.ok())
         .filter(|n| n.starts_with("ppt/slides/slide") && n.ends_with(".xml"))
-        .map(|n| n.to_string())
+        .map(|n| n.into_owned())
         .collect();
     slide_names.sort_by_key(|n| slide_number(n));
 
@@ -213,7 +215,7 @@ fn pptx_slide_text(xml: &str) -> Vec<String> {
     use quick_xml::Reader;
 
     let mut reader = Reader::from_str(xml);
-    reader.trim_text(false);
+    reader.config_mut().trim_text(false);
 
     let mut lines: Vec<String> = Vec::new();
     let mut current = String::new();
@@ -223,18 +225,23 @@ fn pptx_slide_text(xml: &str) -> Vec<String> {
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(e)) => match e.name().local_name().as_ref() {
-                b"t" => in_text = true,
-                b"p" => current.clear(),
+                "t" => in_text = true,
+                "p" => current.clear(),
                 _ => {}
             },
             Ok(Event::Text(t)) => {
                 if in_text {
-                    current.push_str(&t.unescape().unwrap_or_default());
+                    current.push_str(&t.into_inner());
+                }
+            }
+            Ok(Event::GeneralRef(r)) => {
+                if in_text {
+                    push_reference(&mut current, &r);
                 }
             }
             Ok(Event::End(e)) => match e.name().local_name().as_ref() {
-                b"t" => in_text = false,
-                b"p" => {
+                "t" => in_text = false,
+                "p" => {
                     let trimmed = current.trim();
                     if !trimmed.is_empty() {
                         lines.push(trimmed.to_string());
@@ -257,7 +264,7 @@ fn odp_content_to_markdown(xml: &str) -> String {
     use quick_xml::Reader;
 
     let mut reader = Reader::from_str(xml);
-    reader.trim_text(false);
+    reader.config_mut().trim_text(false);
 
     let mut out = String::new();
     let mut current = String::new();
@@ -268,22 +275,27 @@ fn odp_content_to_markdown(xml: &str) -> String {
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(e)) => match e.name().local_name().as_ref() {
-                b"page" => {
+                "page" => {
                     slide += 1;
                     out.push_str(&format!("## Slide {}\n\n", slide));
                 }
-                b"p" | b"span" => {
+                "p" | "span" => {
                     capture = true;
                 }
                 _ => {}
             },
             Ok(Event::Text(t)) => {
                 if capture {
-                    current.push_str(&t.unescape().unwrap_or_default());
+                    current.push_str(&t.into_inner());
+                }
+            }
+            Ok(Event::GeneralRef(r)) => {
+                if capture {
+                    push_reference(&mut current, &r);
                 }
             }
             Ok(Event::End(e)) => {
-                if e.name().local_name().as_ref() == b"p" {
+                if e.name().local_name().as_ref() == "p" {
                     let trimmed = current.trim();
                     if !trimmed.is_empty() {
                         out.push_str(&format!("- {}\n", trimmed));
@@ -308,6 +320,14 @@ fn odp_content_to_markdown(xml: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn presentation_text_keeps_entities() {
+        let pptx = "<a:p><a:r><a:t>R&amp;D &lt;x&gt; caf&#233;</a:t></a:r></a:p>";
+        assert_eq!(pptx_slide_text(pptx), vec!["R&D <x> café".to_string()]);
+        let odp = "<draw:page><text:p>R&amp;D</text:p></draw:page>";
+        assert!(odp_content_to_markdown(odp).contains("- R&D\n"));
+    }
 
     #[test]
     fn test_rows_to_markdown_table() {

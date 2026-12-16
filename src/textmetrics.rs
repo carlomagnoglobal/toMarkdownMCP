@@ -128,7 +128,7 @@ fn tokenize(text: &str, spec: &TokenizerSpec) -> Result<TokenizeResult> {
             let mut freq: HashMap<String, usize> = HashMap::new();
             for &id in &ids {
                 let piece = bpe
-                    .decode(vec![id])
+                    .decode(&[id])
                     .unwrap_or_else(|_| format!("<{}>", id));
                 *freq.entry(display_token(&piece)).or_default() += 1;
             }
@@ -147,7 +147,7 @@ fn tokenize(text: &str, spec: &TokenizerSpec) -> Result<TokenizeResult> {
             let mut freq: HashMap<String, usize> = HashMap::new();
             for &id in &ids {
                 let piece = bpe
-                    .decode(vec![id])
+                    .decode(&[id])
                     .unwrap_or_else(|_| format!("<{}>", id));
                 *freq.entry(display_token(&piece)).or_default() += 1;
             }
@@ -162,12 +162,15 @@ fn tokenize(text: &str, spec: &TokenizerSpec) -> Result<TokenizeResult> {
         }
         TokenizerSpec::HuggingFace { provider, tokenizer_file } => match tokenizer_file {
             Some(path) => {
-                let tok = tokenizers::Tokenizer::from_file(path)
+                let tok = tokenizers::from_file(path)
                     .map_err(|e| anyhow!("Cannot load tokenizer.json '{}': {}", path, e))?;
-                let enc = tok
-                    .encode(text, false)
+                let mut options = tokenizers::EncodeOptions::default();
+                options.add_special_tokens = false;
+                let encodings = tok
+                    .encode(text, &options)
+                    .wait()
                     .map_err(|e| anyhow!("Tokenization failed: {}", e))?;
-                let ids = enc.get_ids();
+                let ids = encodings.first().map(|e| e.ids()).unwrap_or_default();
                 let mut freq: HashMap<String, usize> = HashMap::new();
                 for &id in ids {
                     let piece = tok.id_to_token(id).unwrap_or_else(|| format!("<{}>", id));
@@ -303,6 +306,30 @@ pub fn metrics_to_markdown(m: &TextMetrics, top: usize) -> String {
         out.push_str(&format!("… ({} more)\n", m.token_freq.len() - top));
     }
     out
+}
+
+#[cfg(test)]
+mod tokenizer_file_tests {
+    use super::*;
+
+    /// Existing `tokenizer.json` files use the 1.0 format; they must still load.
+    #[test]
+    fn loads_a_legacy_tokenizer_json() {
+        let path = std::env::temp_dir().join(format!("tokenizer-{}.json", std::process::id()));
+        std::fs::write(&path, r#"{"version":"1.0","truncation":null,"padding":null,
+            "added_tokens":[],"normalizer":null,"pre_tokenizer":{"type":"Whitespace"},
+            "post_processor":null,"decoder":null,
+            "model":{"type":"WordLevel","vocab":{"[UNK]":0,"hello":1,"world":2},"unk_token":"[UNK]"}}"#)
+            .unwrap();
+        let spec = TokenizerSpec::HuggingFace {
+            provider: "test".into(),
+            tokenizer_file: Some(path.to_string_lossy().into_owned()),
+        };
+        let result = tokenize("hello world", &spec);
+        std::fs::remove_file(&path).ok();
+        let (count, exact, _, _) = result.unwrap();
+        assert_eq!((count, exact), (2, true));
+    }
 }
 
 #[cfg(test)]

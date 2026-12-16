@@ -79,7 +79,7 @@ pub struct FastEmbedder {
 impl FastEmbedder {
     pub fn new() -> Result<Self> {
         let model = fastembed::TextEmbedding::try_new(
-            fastembed::InitOptions::new(fastembed::EmbeddingModel::AllMiniLML6V2),
+            fastembed::TextInitOptions::new(fastembed::EmbeddingModel::AllMiniLML6V2),
         )?;
         Ok(Self { model })
     }

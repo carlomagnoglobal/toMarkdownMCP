@@ -43,7 +43,7 @@ docker push YOURUSER/tomarkdownmcp:latest && docker push YOURUSER/tomarkdownmcp:
 
 ## 3. Image notes
 
-- Multi-stage build: `rust:latest` builder → `debian:bookworm-slim` runtime.
+- Multi-stage build: `rust:1.98-trixie` builder → `debian:trixie-slim` runtime.
 - The runtime stage installs **chromium** + fonts so `browser_open_url` / `browser_capture_markdown` work headless inside the container (`CHROME=/usr/bin/chromium` is set). Delete those lines for a slim (~100MB) image without browser tools.
 - Volumes: mount your documents with `-v /host/notes:/data` and pass container paths (`/data/...`) in tool arguments.
 - `-i` is required — MCP runs over stdin/stdout.
