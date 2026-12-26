@@ -129,7 +129,7 @@
       "name": "convert_text"
     },
     {
-      "description": "Convert code, HTML, or a saved web archive from any source (file, URL, stdin) to Markdown. Web pages fetched by URL are converted as HTML — script/style text is stripped and relative links are made absolute. Supports HTML/HTM/XHTML, MHTML/MHT (MIME archives saved by Chrome/Edge), .webarchive (Safari), and RSS/Atom feeds, detected from the content type and content itself rather than the file extension alone. For JavaScript-rendered or login-gated pages use browser_open_url instead.",
+      "description": "Convert code, HTML, a saved web archive, or a document (PDF, office, email, ebook, CSV, markup) from any source (file, URL, stdin) to Markdown. Web pages fetched by URL are converted as HTML \u2014 script/style text is stripped and relative links are made absolute. Supports HTML/HTM/XHTML, MHTML/MHT (MIME archives saved by Chrome/Edge), .webarchive (Safari), and RSS/Atom feeds, detected from the content type and content itself rather than the file extension alone. For JavaScript-rendered or login-gated pages use browser_open_url instead.",
       "inputSchema": {
         "properties": {
           "add_line_numbers": {
@@ -178,7 +178,7 @@
             "type": "boolean"
           },
           "file_type": {
-            "description": "Optional: force the format — a code language, or 'html'/'mhtml'/'webarchive'/'rss' to override auto-detection",
+            "description": "Optional: force the format \u2014 a code language, or a format such as 'html', 'mhtml', 'webarchive', 'rss', 'pdf', 'docx', 'csv' or 'rst' \u2014 to override auto-detection",
             "type": "string"
           },
           "generate_toc": {
@@ -1069,7 +1069,7 @@
       "name": "summarize_document"
     },
     {
-      "description": "Mine Q:/A: lines and '?'-terminated headings into {question, answer, source} pairs — flashcards, eval sets, or RAG ground-truth. Dual output.",
+      "description": "Mine Q:/A: lines and '?'-terminated headings into {question, answer, source} pairs \u2014 flashcards, eval sets, or RAG ground-truth. Dual output.",
       "inputSchema": {
         "properties": {
           "content": {
@@ -1119,7 +1119,7 @@
       "name": "extract_entities"
     },
     {
-      "description": "Flagship 'second brain' export: one JSON artifact bundling summary, outline, tags, keywords, stats, and RAG chunks for a document — a single object an AI agent or vector DB can ingest to 'know' the note. Always JSON.",
+      "description": "Flagship 'second brain' export: one JSON artifact bundling summary, outline, tags, keywords, stats, and RAG chunks for a document \u2014 a single object an AI agent or vector DB can ingest to 'know' the note. Always JSON.",
       "inputSchema": {
         "properties": {
           "content": {
@@ -1516,7 +1516,7 @@
       "name": "ai_classify"
     },
     {
-      "description": "Open a URL in a real Chromium browser (executes JavaScript, keeps cookies/session). Headless by default; set visible=true to show the window so a human can solve CAPTCHAs, log in, or dismiss banners. The session stays open across tool calls — follow up with browser_capture_markdown to convert the rendered page, and browser_close when done.",
+      "description": "Open a URL in a real Chromium browser (executes JavaScript, keeps cookies/session). Headless by default; set visible=true to show the window so a human can solve CAPTCHAs, log in, or dismiss banners. The session stays open across tool calls \u2014 follow up with browser_capture_markdown to convert the rendered page, and browser_close when done.",
       "inputSchema": {
         "properties": {
           "extra_headers": {
@@ -1600,7 +1600,7 @@
       "name": "browser_open_url"
     },
     {
-      "description": "Capture the rendered HTML of the page currently open in the browser session (after any human interaction) and convert it to Markdown. Optionally pass a url to navigate first — with no prior session this opens a headless browser, so JS-heavy pages can be converted in a single call. Supports the same HTML processing options as convert_from_source.",
+      "description": "Capture the rendered HTML of the page currently open in the browser session (after any human interaction) and convert it to Markdown. Optionally pass a url to navigate first \u2014 with no prior session this opens a headless browser, so JS-heavy pages can be converted in a single call. Supports the same HTML processing options as convert_from_source.",
       "inputSchema": {
         "properties": {
           "analyze_headings": {
@@ -1784,7 +1784,7 @@
       "name": "obsidian_resolve_link"
     },
     {
-      "description": "List all inbound wikilinks to a note — including alias, heading, block, and embed forms — with the linking note and the source line as context.",
+      "description": "List all inbound wikilinks to a note \u2014 including alias, heading, block, and embed forms \u2014 with the linking note and the source line as context.",
       "inputSchema": {
         "properties": {
           "note": {
@@ -1840,7 +1840,7 @@
       "name": "obsidian_search"
     },
     {
-      "description": "List checkbox tasks across the vault or one note, with all states ([ ] open, [x] done, [/] in progress, [-] cancelled, [>] forwarded, ...), nesting depth, #tags, and Tasks-plugin dates (📅 due, ✅ done, ⏳ scheduled, 🛫 start, 🔁 recurrence).",
+      "description": "List checkbox tasks across the vault or one note, with all states ([ ] open, [x] done, [/] in progress, [-] cancelled, [>] forwarded, ...), nesting depth, #tags, and Tasks-plugin dates (\ud83d\udcc5 due, \u2705 done, \u23f3 scheduled, \ud83d\udeeb start, \ud83d\udd01 recurrence).",
       "inputSchema": {
         "properties": {
           "note": {
@@ -1903,7 +1903,7 @@
       "name": "obsidian_create_note_from_template"
     },
     {
-      "description": "Rename or move a note and rewrite every inbound wikilink (preserving |alias, #heading, and #^block fragments), like Obsidian's own rename. dry_run defaults to true — pass dry_run=false to apply.",
+      "description": "Rename or move a note and rewrite every inbound wikilink (preserving |alias, #heading, and #^block fragments), like Obsidian's own rename. dry_run defaults to true \u2014 pass dry_run=false to apply.",
       "inputSchema": {
         "properties": {
           "dry_run": {
@@ -1949,7 +1949,7 @@
       "name": "obsidian_convert_canvas"
     },
     {
-      "description": "Complete text metrics: word/character/space/token counts plus sorted frequency tables for words, characters, and tokens. Modular provider-aware tokenization — openai (tiktoken, exact), anthropic (cl100k proxy, estimate), meta/llama/qwen/deepseek (exact with a tokenizer.json via tokenizer_file, else estimate), grok (estimate), heuristic. Estimated counts are clearly flagged.",
+      "description": "Complete text metrics: word/character/space/token counts plus sorted frequency tables for words, characters, and tokens. Modular provider-aware tokenization \u2014 openai (tiktoken, exact), anthropic (cl100k proxy, estimate), meta/llama/qwen/deepseek (exact with a tokenizer.json via tokenizer_file, else estimate), grok (estimate), heuristic. Estimated counts are clearly flagged.",
       "inputSchema": {
         "properties": {
           "content": {
@@ -1989,7 +1989,7 @@
       "name": "analyze_text"
     },
     {
-      "description": "Extract Dataview fields — inline 'key:: value' (line, [bracketed], (parenthesized) forms) and frontmatter properties — across the vault or one note, optionally filtered by field name.",
+      "description": "Extract Dataview fields \u2014 inline 'key:: value' (line, [bracketed], (parenthesized) forms) and frontmatter properties \u2014 across the vault or one note, optionally filtered by field name.",
       "inputSchema": {
         "properties": {
           "field": {

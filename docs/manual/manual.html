@@ -1,0 +1,2788 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>to_markdown_mcp 0.4.0 manual</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#1f2328;--dim:#59636e;--line:#d8dee4;--soft:#f5f7f9;--accent:#0b62c4}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1419;--fg:#dde3ea;--dim:#96a1ad;--line:#2b333c;--soft:#182028;--accent:#71b0ff}}
+*{box-sizing:border-box}html{scroll-padding-top:1rem}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,sans-serif;display:grid;grid-template-columns:17rem minmax(0,1fr)}
+nav{position:sticky;top:0;height:100vh;overflow-y:auto;padding:1.5rem 1rem;border-right:1px solid var(--line);background:var(--soft);font-size:.875rem}
+nav ul{list-style:none;margin:0;padding:0}nav ul ul{padding-left:.9rem}nav a{display:block;padding:.15rem 0;color:var(--fg);text-decoration:none}
+nav ul ul a{color:var(--dim)}nav a:hover{color:var(--accent)}
+main{max-width:56rem;padding:2rem 2.5rem 5rem}a{color:var(--accent)}
+h1{margin:0;font:600 1.9rem/1.2 ui-monospace,monospace;overflow-wrap:anywhere}.meta{margin:.4rem 0 0;color:var(--dim)}
+h2{margin:3rem 0 1rem;padding-bottom:.3rem;border-bottom:1px solid var(--line);font-size:1.45rem}
+h3{margin:2rem 0 .6rem;font-size:1.15rem}h4{margin:2rem 0 .4rem;font:600 1rem ui-monospace,monospace;overflow-wrap:anywhere}
+code{font:.875em ui-monospace,monospace;background:var(--soft);padding:.1em .3em;border-radius:3px;overflow-wrap:anywhere}
+pre{background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:.9rem 1rem;overflow-x:auto}pre code{background:none;padding:0;overflow-wrap:normal}
+main li{margin:.35rem 0}.table{overflow-x:auto;margin:.8rem 0}table{border-collapse:collapse;width:100%;font-size:.9rem}
+th,td{padding:.4rem .7rem;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{color:var(--dim);font-weight:600}
+td code{overflow-wrap:normal}
+@media(max-width:800px){body{display:block}nav{position:static;height:auto;max-height:40vh;border-right:0;border-bottom:1px solid var(--line)}main{padding:1.5rem 1rem 4rem}}
+@media print{nav{display:none}body{display:block}main{max-width:none;padding:0}}
+</style>
+</head>
+<body>
+<nav aria-label="Contents">
+<ul>
+<li><a href="#name">Name</a></li>
+<li><a href="#synopsis">Synopsis</a></li>
+<li><a href="#description">Description</a></li>
+<li><a href="#options">Options</a></li>
+<li><a href="#commands">Commands</a>
+<ul>
+<li><a href="#convert">convert</a></li>
+<li><a href="#batch">batch</a></li>
+<li><a href="#search">search</a></li>
+<li><a href="#tools">tools</a></li>
+<li><a href="#tui">tui</a></li>
+</ul>
+</li>
+<li><a href="#formats">Formats</a></li>
+<li><a href="#viewer-keys">Viewer keys</a>
+<ul>
+<li><a href="#moving">Moving</a></li>
+<li><a href="#opening-and-searching">Opening and searching</a></li>
+<li><a href="#display">Display</a></li>
+</ul>
+</li>
+<li><a href="#mcp-server">MCP server</a>
+<ul>
+<li><a href="#client-setup">Client setup</a></li>
+<li><a href="#base-directories">Base directories</a></li>
+<li><a href="#resources-and-prompts">Resources and prompts</a></li>
+<li><a href="#methods">Methods</a></li>
+</ul>
+</li>
+<li><a href="#mcp-tool-reference">MCP tool reference</a>
+<ul>
+<li><a href="#conversion">Conversion</a></li>
+<li><a href="#web-capture">Web capture</a></li>
+<li><a href="#reading-and-finding-files">Reading and finding files</a></li>
+<li><a href="#editing-files">Editing files</a></li>
+<li><a href="#obsidian-vaults">Obsidian vaults</a></li>
+<li><a href="#retrieval-and-knowledge">Retrieval and knowledge</a></li>
+<li><a href="#text-analysis">Text analysis</a></li>
+<li><a href="#claude-backed">Claude-backed</a></li>
+<li><a href="#help">Help</a></li>
+</ul>
+</li>
+<li><a href="#environment">Environment</a></li>
+<li><a href="#files">Files</a></li>
+<li><a href="#exit-status">Exit status</a></li>
+<li><a href="#examples">Examples</a></li>
+<li><a href="#caveats">Caveats</a></li>
+<li><a href="#see-also">See also</a></li>
+<li><a href="#license">License</a></li>
+</ul>
+</nav>
+<main>
+<h1>to_markdown_mcp</h1>
+<p class="meta">Manual for version 0.4.0, 2026-12-15</p>
+<h2 id="name">Name</h2>
+<p>to_markdown_mcp - convert documents, web pages and code to Markdown; MCP server and vault viewer</p>
+<h2 id="synopsis">Synopsis</h2>
+<pre><code class="language-synopsis">to_markdown_mcp [--base-dir DIR]...
+to_markdown_mcp convert [-o FILE] [--type LANG] [--line-numbers] [--title TITLE] SOURCE
+to_markdown_mcp batch [-o FILE] FILE...
+to_markdown_mcp search [--dir DIR] [--max-results N] QUERY
+to_markdown_mcp tools [TOOL_NAME]
+to_markdown_mcp tui [PATH]
+to_markdown_mcp help [COMMAND]
+</code></pre>
+<h2 id="description">Description</h2>
+<p><code>to_markdown_mcp</code> turns files, URLs and standard input into Markdown. It runs in one of three ways:</p>
+<ul>
+<li><strong>MCP server</strong> — With no subcommand, it speaks the Model Context Protocol (JSON-RPC 2.0, one message per line) on standard input and output, exposing 62 tools to an MCP client such as Claude Desktop or Claude Code.</li>
+<li><strong>Command line</strong> — <code>convert</code>, <code>batch</code>, <code>search</code> and <code>tools</code> do one job and exit. No MCP client is needed.</li>
+<li><strong>Terminal viewer</strong> — <code>tui</code> opens an interactive Markdown viewer over a directory or file.</li>
+</ul>
+<p>Started by hand with no subcommand, the program appears to hang: it is waiting for JSON-RPC messages. Press Ctrl+D to end it.</p>
+<h2 id="options">Options</h2>
+<ul>
+<li><code>--base-dir DIR</code> — Set a default directory for MCP tool calls and for <code>tui</code>. Repeat the option, or separate directories with commas, to give several; the first is the primary one. A leading <code>~/</code> is expanded. A directory that does not exist produces a warning and is kept. See <em>Base directories</em> below. The option is accepted by every subcommand, but <code>convert</code>, <code>batch</code> and <code>search</code> ignore it.</li>
+<li><code>-h</code>, <code>--help</code> — Print help. After a subcommand, print help for that subcommand.</li>
+<li><code>-V</code>, <code>--version</code> — Print the version.</li>
+</ul>
+<h2 id="commands">Commands</h2>
+<h3 id="convert">convert</h3>
+<p>Convert one source to Markdown. <code>SOURCE</code> is a file path, an <code>http://</code> or <code>https://</code> URL, or <code>-</code> for standard input.</p>
+<ul>
+<li><code>-o FILE</code>, <code>--output FILE</code> — Write to <code>FILE</code> instead of standard output. An existing file is overwritten.</li>
+<li><code>--type LANG</code> — Override detection. Give an extension listed in <a href="#formats">Formats</a>, such as <code>docx</code>, to convert from that format, or a language name such as <code>python</code> to get a code block. Use <code>--type text</code> to see the source of a markup file.</li>
+<li><code>--line-numbers</code> — Number the lines of code blocks.</li>
+<li><code>--title TITLE</code> — Put <code>TITLE</code> at the top as a heading.</li>
+</ul>
+<p>See <a href="#formats">Formats</a> for what can be converted. In web pages, scripts and styles are removed, and relative links are made absolute when the page address is known.</p>
+<p>Sources over 10 MB are refused, except local files of plain text or code, and a URL fetch times out after 30 seconds. Pages that need JavaScript or a login require the MCP tool <code>browser_open_url</code>.</p>
+<h3 id="batch">batch</h3>
+<p>Convert up to 10 local files into one combined document, with a heading for each file. The formats are the same as for <code>convert</code>, but URLs and standard input are not accepted.</p>
+<ul>
+<li><code>-o FILE</code>, <code>--output FILE</code> — Write to <code>FILE</code> instead of standard output. An existing file is overwritten.</li>
+</ul>
+<p>A file that cannot be converted is reported inside the output, and the exit status is still 0. More than 10 files is an error.</p>
+<h3 id="search">search</h3>
+<p>Search the text of supported files under a directory, best matches first. PDF, office and similar files are converted before searching; HTML is searched as source. Case is ignored, and a file matches if it contains any of the words in <code>QUERY</code>, even inside longer words. Each result shows the path, a score and a snippet.</p>
+<ul>
+<li><code>--dir DIR</code> — Directory to search, including subdirectories. Default: the current directory.</li>
+<li><code>--max-results N</code> — Maximum number of results. Default: 10.</li>
+</ul>
+<p>Finding nothing is not an error; the exit status is 0.</p>
+<h3 id="tools">tools</h3>
+<p>List the MCP tools, or print the description and parameters of <code>TOOL_NAME</code>. An unknown name prints a message and exits with status 0.</p>
+<h3 id="tui">tui</h3>
+<p>Open the viewer on <code>PATH</code>, which may be a directory or a file. The default is the first <code>--base-dir</code>, or the current directory. The directory must contain at least one Markdown file. See <a href="#viewer-keys">Viewer keys</a>.</p>
+<h2 id="formats">Formats</h2>
+<p><code>convert</code>, <code>batch</code> and the MCP conversion tools all support these formats:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>File extensions</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Web pages</td>
+<td>html, htm, xhtml</td>
+</tr>
+<tr>
+<td>Saved web pages</td>
+<td>mhtml, mht, webarchive</td>
+</tr>
+<tr>
+<td>Feeds</td>
+<td>rss, atom, feed</td>
+</tr>
+<tr>
+<td>Documents</td>
+<td>pdf, docx, doc, odt, rtf</td>
+</tr>
+<tr>
+<td>Spreadsheets</td>
+<td>xlsx, xlsm, xls, ods, csv</td>
+</tr>
+<tr>
+<td>Presentations</td>
+<td>pptx, odp</td>
+</tr>
+<tr>
+<td>Email</td>
+<td>eml, msg</td>
+</tr>
+<tr>
+<td>Ebooks</td>
+<td>epub, mobi, azw, azw3</td>
+</tr>
+<tr>
+<td>Markup</td>
+<td>wiki, mediawiki, rst, adoc, asciidoc, org, tex, latex, textile</td>
+</tr>
+</tbody>
+</table></div>
+<p>Any other text, including source code and Markdown itself, is placed unchanged in a code block, labelled with its language when that is recognised. Scanned PDFs without a text layer cannot be converted, and old <code>ppt</code> files are not supported; both produce a note saying so.</p>
+<p>The format is taken from the file extension. For a URL, the type declared by the server is also used. Standard input has neither: HTML, saved web pages, feeds and PDF are recognised from their content, and any other format must be named with <code>--type</code>.</p>
+<h2 id="viewer-keys">Viewer keys</h2>
+<h3 id="moving">Moving</h3>
+<ul>
+<li><code>j</code>, <code>k</code>, <code>Down</code>, <code>Up</code> — Move by one line or file.</li>
+<li><code>Space</code>, <code>Ctrl+f</code>, <code>PageDown</code> — Page down.</li>
+<li><code>Ctrl+b</code>, <code>PageUp</code> — Page up.</li>
+<li><code>Ctrl+d</code>, <code>Ctrl+u</code> — Half a page down or up, in the note.</li>
+<li><code>g</code>, <code>G</code>, <code>Home</code>, <code>End</code> — Go to the top or bottom.</li>
+<li><code>Tab</code> — Switch between the file tree and the note.</li>
+</ul>
+<h3 id="opening-and-searching">Opening and searching</h3>
+<ul>
+<li><code>Enter</code>, <code>l</code> — Open the selected file, or follow the <code>[[wikilink]]</code> on the current line.</li>
+<li><code>h</code>, <code>Backspace</code>, <code>Esc</code> — Go back.</li>
+<li><code>/</code> — Filter files in the tree, or find text in the note. <code>Enter</code> confirms and <code>Esc</code> cancels.</li>
+<li><code>n</code>, <code>N</code> — Next or previous match.</li>
+</ul>
+<h3 id="display">Display</h3>
+<ul>
+<li><code>r</code> — Switch between raw source and formatted view.</li>
+<li><code>z</code> — Hide or show the file tree.</li>
+<li><code>T</code> — Change the theme.</li>
+<li><code>s</code> — Show text statistics for the note.</li>
+<li><code>?</code> — Show help.</li>
+<li><code>q</code>, <code>Ctrl+c</code> — Quit.</li>
+</ul>
+<p>The mouse wheel scrolls. A click selects or opens; a second click on the same line follows its wikilink.</p>
+<h2 id="mcp-server">MCP server</h2>
+<h3 id="client-setup">Client setup</h3>
+<p>For Claude Desktop, add this to the configuration file, using the absolute path of the program:</p>
+<pre><code class="language-json">{
+  &quot;mcpServers&quot;: {
+    &quot;toMarkdown&quot;: {
+      &quot;command&quot;: &quot;/path/to/to_markdown_mcp&quot;,
+      &quot;args&quot;: [&quot;--base-dir&quot;, &quot;/path/to/your/vault&quot;]
+    }
+  }
+}
+</code></pre>
+<p>For Claude Code:</p>
+<pre><code class="language-sh">claude mcp add toMarkdown -- /path/to/to_markdown_mcp --base-dir /path/to/your/vault
+</code></pre>
+<h3 id="base-directories">Base directories</h3>
+<p>With <code>--base-dir</code> set, tool calls behave as follows:</p>
+<ul>
+<li>A relative path resolves to the first base directory in which it exists, or to the primary one if it exists in none.</li>
+<li><code>vault_path</code> and <code>directory</code> may be omitted and default to the primary base directory.</li>
+<li>Absolute paths are used as given. A base directory is a default, <strong>not a sandbox</strong>: tools can still read, change and delete files elsewhere.</li>
+</ul>
+<h3 id="resources-and-prompts">Resources and prompts</h3>
+<p>With <code>--base-dir</code> set, the files in those directories are also available as MCP resources, converted to Markdown when read. Three prompts are provided:</p>
+<ul>
+<li><code>summarize_note</code> — Read and summarise a note or document. Argument: <code>path</code>.</li>
+<li><code>ingest_url</code> — Capture a web page and optionally save it. Arguments: <code>url</code>, and optionally <code>save_path</code>.</li>
+<li><code>vault_health</code> — Report broken links, orphan notes and near-duplicates. Optional argument: <code>vault_path</code>.</li>
+</ul>
+<h3 id="methods">Methods</h3>
+<p>The server answers <code>initialize</code>, <code>ping</code>, <code>tools/list</code>, <code>tools/call</code>, <code>resources/list</code>, <code>resources/read</code>, <code>prompts/list</code> and <code>prompts/get</code>. Failed tool calls return a JSON-RPC error with code -32603. Logs go to standard error.</p>
+<h2 id="mcp-tool-reference">MCP tool reference</h2>
+<p>Parameters marked <em>required</em> must be given. With <code>--base-dir</code>, <code>vault_path</code> and <code>directory</code> are always optional.</p>
+<h3 id="conversion">Conversion</h3>
+<h4 id="convert_file">convert_file</h4>
+<p>Convert a text, code, HTML, or document file to Markdown format. Supports HTML/HTM/MHTML/webarchive; documents PDF, DOCX, DOC, RTF, ODT; spreadsheets XLSX, XLS, ODS, CSV; presentations PPTX, ODP; email EML; ebooks EPUB, MOBI; RSS/Atom feeds; and markup WIKI, RST, ADOC, ORG, TEX, TEXTILE.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>file_path</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>Path to the file to convert</td>
+</tr>
+<tr>
+<td><code>add_line_numbers</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Add line numbers to code block (default: false)</td>
+</tr>
+<tr>
+<td><code>analyze_headings</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Analyze heading structure and hierarchy (default: false)</td>
+</tr>
+<tr>
+<td><code>convert_tables</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Convert HTML tables to Markdown pipe tables (default: false)</td>
+</tr>
+<tr>
+<td><code>extract_blockquotes</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Extract and convert HTML blockquotes (default: false)</td>
+</tr>
+<tr>
+<td><code>extract_definition_lists</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Extract and convert HTML definition lists (default: false)</td>
+</tr>
+<tr>
+<td><code>extract_forms</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Extract HTML forms and convert to Markdown tables (default: false)</td>
+</tr>
+<tr>
+<td><code>extract_images</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Extract and process images from HTML (default: false)</td>
+</tr>
+<tr>
+<td><code>extract_links</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Extract and summarize all links in document (default: false)</td>
+</tr>
+<tr>
+<td><code>extract_metadata</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Extract metadata from HTML files as YAML frontmatter (default: false)</td>
+</tr>
+<tr>
+<td><code>file_type</code></td>
+<td>string</td>
+<td></td>
+<td>Optional: explicitly specify language (overrides detection)</td>
+</tr>
+<tr>
+<td><code>generate_toc</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Generate table of contents from headings (default: false)</td>
+</tr>
+<tr>
+<td><code>image_format</code></td>
+<td>string</td>
+<td><code>&quot;link&quot;</code></td>
+<td>Image output format: 'link' (external URLs), 'skip' (remove), or 'embed' (base64, default: 'link')</td>
+</tr>
+<tr>
+<td><code>include_filename</code></td>
+<td>boolean</td>
+<td><code>true</code></td>
+<td>Include filename as Markdown heading (default: true)</td>
+</tr>
+<tr>
+<td><code>max_bytes</code></td>
+<td>integer</td>
+<td></td>
+<td>Size limit in bytes for structured formats (default 10485760 = 10MB); larger plain-text files stream instead</td>
+</tr>
+<tr>
+<td><code>preserve_comments</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Preserve HTML comments in output (default: false)</td>
+</tr>
+<tr>
+<td><code>preserve_css_hints</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Preserve CSS styling hints as HTML comments in output (default: false)</td>
+</tr>
+<tr>
+<td><code>toc_max_level</code></td>
+<td>integer</td>
+<td><code>3</code></td>
+<td>Maximum heading level to include in TOC (1-6, default: 3)</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="convert_text">convert_text</h4>
+<p>Convert plain text content to Markdown format</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>content</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>The text content to convert</td>
+</tr>
+<tr>
+<td><code>add_line_numbers</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Add line numbers to code block (default: false)</td>
+</tr>
+<tr>
+<td><code>file_type</code></td>
+<td>string</td>
+<td></td>
+<td>Optional: specify code language (e.g., 'rust', 'python', 'javascript')</td>
+</tr>
+<tr>
+<td><code>title</code></td>
+<td>string</td>
+<td></td>
+<td>Optional: title for the markdown document</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="convert_from_source">convert_from_source</h4>
+<p>Convert code, HTML, a saved web archive, or a document (PDF, office, email, ebook, CSV, markup) from any source (file, URL, stdin) to Markdown. Web pages fetched by URL are converted as HTML — script/style text is stripped and relative links are made absolute. Supports HTML/HTM/XHTML, MHTML/MHT (MIME archives saved by Chrome/Edge), .webarchive (Safari), and RSS/Atom feeds, detected from the content type and content itself rather than the file extension alone. For JavaScript-rendered or login-gated pages use browser_open_url instead.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>source</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>Source: file path, URL (http://...), or '-' for stdin</td>
+</tr>
+<tr>
+<td><code>add_line_numbers</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Add line numbers to code block (default: false)</td>
+</tr>
+<tr>
+<td><code>analyze_headings</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Analyze heading structure and hierarchy (default: false)</td>
+</tr>
+<tr>
+<td><code>convert_tables</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Convert HTML tables to Markdown pipe tables (default: false)</td>
+</tr>
+<tr>
+<td><code>extract_blockquotes</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Extract and convert HTML blockquotes (default: false)</td>
+</tr>
+<tr>
+<td><code>extract_definition_lists</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Extract and convert HTML definition lists (default: false)</td>
+</tr>
+<tr>
+<td><code>extract_forms</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Extract HTML forms and convert to Markdown tables (default: false)</td>
+</tr>
+<tr>
+<td><code>extract_images</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Extract and process images from HTML (default: false)</td>
+</tr>
+<tr>
+<td><code>extract_links</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Extract and summarize all links in document (default: false)</td>
+</tr>
+<tr>
+<td><code>extract_metadata</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Extract metadata from HTML as YAML frontmatter (default: false)</td>
+</tr>
+<tr>
+<td><code>file_type</code></td>
+<td>string</td>
+<td></td>
+<td>Optional: force the format — a code language, or a format such as 'html', 'mhtml', 'webarchive', 'rss', 'pdf', 'docx', 'csv' or 'rst' — to override auto-detection</td>
+</tr>
+<tr>
+<td><code>generate_toc</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Generate table of contents from headings (default: false)</td>
+</tr>
+<tr>
+<td><code>image_format</code></td>
+<td>string</td>
+<td><code>&quot;link&quot;</code></td>
+<td>Image output format: 'link' (external URLs), 'skip' (remove), or 'embed' (base64, default: 'link')</td>
+</tr>
+<tr>
+<td><code>include_resource_manifest</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>For MHTML/webarchive sources, prepend a table of the archived sub-resources (default: false)</td>
+</tr>
+<tr>
+<td><code>max_bytes</code></td>
+<td>integer</td>
+<td><code>10485760</code></td>
+<td>Maximum source size in bytes; larger sources are refused (default: 10485760)</td>
+</tr>
+<tr>
+<td><code>preserve_comments</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Preserve HTML comments in output (default: false)</td>
+</tr>
+<tr>
+<td><code>preserve_css_hints</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Preserve CSS styling hints as HTML comments (default: false)</td>
+</tr>
+<tr>
+<td><code>resolve_relative_urls</code></td>
+<td>boolean</td>
+<td><code>true</code></td>
+<td>Rewrite relative links and images to absolute URLs using the document's own address (default: true)</td>
+</tr>
+<tr>
+<td><code>strip_scripts</code></td>
+<td>boolean</td>
+<td><code>true</code></td>
+<td>Remove script/style/noscript/template elements so their text does not leak into the Markdown (default: true)</td>
+</tr>
+<tr>
+<td><code>timeout_seconds</code></td>
+<td>integer</td>
+<td><code>30</code></td>
+<td>HTTP request timeout when source is a URL (default: 30)</td>
+</tr>
+<tr>
+<td><code>title</code></td>
+<td>string</td>
+<td></td>
+<td>Optional: title for the markdown document</td>
+</tr>
+<tr>
+<td><code>toc_max_level</code></td>
+<td>integer</td>
+<td><code>3</code></td>
+<td>Maximum heading level to include in TOC (1-6, default: 3)</td>
+</tr>
+<tr>
+<td><code>user_agent</code></td>
+<td>string</td>
+<td></td>
+<td>Optional custom User-Agent for URL fetches (some sites reject the default)</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="batch_convert_files">batch_convert_files</h4>
+<p>Convert multiple files to Markdown in one call</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>file_paths</code></td>
+<td>array</td>
+<td><em>required</em></td>
+<td>List of file paths to convert (up to 10)</td>
+</tr>
+<tr>
+<td><code>convert_tables</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Convert HTML tables to Markdown (default: false)</td>
+</tr>
+<tr>
+<td><code>extract_forms</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Extract HTML forms (default: false)</td>
+</tr>
+<tr>
+<td><code>extract_images</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Extract images from HTML (default: false)</td>
+</tr>
+<tr>
+<td><code>extract_links</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Extract and summarize links (default: false)</td>
+</tr>
+<tr>
+<td><code>extract_metadata</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Extract metadata from HTML files (default: false)</td>
+</tr>
+<tr>
+<td><code>image_format</code></td>
+<td>string</td>
+<td><code>&quot;link&quot;</code></td>
+<td>Image format: 'link' (default), 'skip', or 'embed'</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="web-capture">Web capture</h3>
+<h4 id="browser_open_url">browser_open_url</h4>
+<p>Open a URL in a real Chromium browser (executes JavaScript, keeps cookies/session). Headless by default; set visible=true to show the window so a human can solve CAPTCHAs, log in, or dismiss banners. The session stays open across tool calls — follow up with browser_capture_markdown to convert the rendered page, and browser_close when done.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>url</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>URL to open (http:// or https://)</td>
+</tr>
+<tr>
+<td><code>extra_headers</code></td>
+<td>object</td>
+<td></td>
+<td>Extra HTTP headers to send with every request (e.g. Authorization, Cookie)</td>
+</tr>
+<tr>
+<td><code>locale</code></td>
+<td>string</td>
+<td></td>
+<td>Override the browser locale, e.g. 'en-US' or 'de-DE'</td>
+</tr>
+<tr>
+<td><code>profile_dir</code></td>
+<td>string</td>
+<td></td>
+<td>Reuse a persistent Chrome profile directory so cookies and logins survive between sessions (default: a fresh throwaway profile). The directory is not deleted on browser_close.</td>
+</tr>
+<tr>
+<td><code>stealth</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Mask automation fingerprints such as navigator.webdriver, which most bot checks inspect (default: false)</td>
+</tr>
+<tr>
+<td><code>timeout_seconds</code></td>
+<td>integer</td>
+<td><code>30</code></td>
+<td>Navigation timeout in seconds (default: 30)</td>
+</tr>
+<tr>
+<td><code>timezone</code></td>
+<td>string</td>
+<td></td>
+<td>Override the browser timezone, e.g. 'Europe/Madrid'</td>
+</tr>
+<tr>
+<td><code>user_agent</code></td>
+<td>string</td>
+<td></td>
+<td>Optional custom User-Agent string</td>
+</tr>
+<tr>
+<td><code>viewport_height</code></td>
+<td>integer</td>
+<td><code>900</code></td>
+<td>Browser viewport height in pixels (default: 900)</td>
+</tr>
+<tr>
+<td><code>viewport_width</code></td>
+<td>integer</td>
+<td><code>1440</code></td>
+<td>Browser viewport width in pixels (default: 1440; narrow viewports make sites serve mobile layouts)</td>
+</tr>
+<tr>
+<td><code>visible</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Show the browser window for human interaction (default: false = headless)</td>
+</tr>
+<tr>
+<td><code>wait_for_selector</code></td>
+<td>string</td>
+<td></td>
+<td>CSS selector to wait for before returning; implies wait_until='selector'</td>
+</tr>
+<tr>
+<td><code>wait_seconds</code></td>
+<td>integer</td>
+<td><code>0</code></td>
+<td>Extra seconds to wait after the wait condition is met (default: 0)</td>
+</tr>
+<tr>
+<td><code>wait_until</code></td>
+<td>string</td>
+<td><code>&quot;load&quot;</code></td>
+<td>When navigation is considered finished: 'load' (default), 'domcontentloaded' (faster), 'networkidle' (best for single-page apps that fetch content after load), or 'selector' (wait for wait_for_selector to match) One of: <code>load</code>, <code>domcontentloaded</code>, <code>networkidle</code>, <code>selector</code></td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="browser_capture_markdown">browser_capture_markdown</h4>
+<p>Capture the rendered HTML of the page currently open in the browser session (after any human interaction) and convert it to Markdown. Optionally pass a url to navigate first — with no prior session this opens a headless browser, so JS-heavy pages can be converted in a single call. Supports the same HTML processing options as convert_from_source.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>analyze_headings</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Analyze heading structure (default: false)</td>
+</tr>
+<tr>
+<td><code>convert_tables</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Convert HTML tables to Markdown tables (default: false)</td>
+</tr>
+<tr>
+<td><code>extract_definition_lists</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Extract definition lists (default: false)</td>
+</tr>
+<tr>
+<td><code>extract_forms</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Extract form structure (default: false)</td>
+</tr>
+<tr>
+<td><code>extract_images</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Extract and process images (default: false)</td>
+</tr>
+<tr>
+<td><code>extract_links</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Extract link summary (default: false)</td>
+</tr>
+<tr>
+<td><code>extract_metadata</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Extract page metadata as YAML frontmatter (default: false)</td>
+</tr>
+<tr>
+<td><code>generate_toc</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Generate table of contents from headings (default: false)</td>
+</tr>
+<tr>
+<td><code>image_format</code></td>
+<td>string</td>
+<td><code>&quot;link&quot;</code></td>
+<td>Image output format: link, reference, or base64 (default: link)</td>
+</tr>
+<tr>
+<td><code>preserve_comments</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Preserve HTML comments with summary (default: false)</td>
+</tr>
+<tr>
+<td><code>preserve_css_hints</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Preserve CSS styling hints as HTML comments (default: false)</td>
+</tr>
+<tr>
+<td><code>resolve_relative_urls</code></td>
+<td>boolean</td>
+<td><code>true</code></td>
+<td>Rewrite relative links and images to absolute URLs using the page's address (default: true)</td>
+</tr>
+<tr>
+<td><code>timeout_seconds</code></td>
+<td>integer</td>
+<td><code>30</code></td>
+<td>Navigation timeout in seconds when url is given (default: 30)</td>
+</tr>
+<tr>
+<td><code>toc_max_level</code></td>
+<td>integer</td>
+<td><code>3</code></td>
+<td>Maximum heading level to include in TOC (1-6, default: 3)</td>
+</tr>
+<tr>
+<td><code>url</code></td>
+<td>string</td>
+<td></td>
+<td>Optional URL to navigate to before capturing (opens a headless session if none exists)</td>
+</tr>
+<tr>
+<td><code>wait_for_selector</code></td>
+<td>string</td>
+<td></td>
+<td>CSS selector to wait for before capturing; implies wait_until='selector'</td>
+</tr>
+<tr>
+<td><code>wait_seconds</code></td>
+<td>integer</td>
+<td><code>0</code></td>
+<td>Extra seconds to wait after navigation before capturing (default: 0)</td>
+</tr>
+<tr>
+<td><code>wait_until</code></td>
+<td>string</td>
+<td><code>&quot;load&quot;</code></td>
+<td>When navigation is considered finished when url is given (default: load). Use 'networkidle' for single-page apps. One of: <code>load</code>, <code>domcontentloaded</code>, <code>networkidle</code>, <code>selector</code></td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="browser_close">browser_close</h4>
+<p>Close the Chromium browser session opened by browser_open_url and free its resources.</p>
+<p>No parameters.</p>
+<h3 id="reading-and-finding-files">Reading and finding files</h3>
+<h4 id="read_file">read_file</h4>
+<p>Read raw file content as-is, without any conversion or processing</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>path</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>Path to the file to read</td>
+</tr>
+<tr>
+<td><code>end_line</code></td>
+<td>integer</td>
+<td></td>
+<td>Last line to return (omit for full file)</td>
+</tr>
+<tr>
+<td><code>start_line</code></td>
+<td>integer</td>
+<td><code>1</code></td>
+<td>First line to return (default: 1)</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="get_file_summary">get_file_summary</h4>
+<p>Get a lightweight summary of a file including metadata, headings, and preview</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>file_path</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>Path to the file to summarize</td>
+</tr>
+<tr>
+<td><code>preview_length</code></td>
+<td>integer</td>
+<td><code>300</code></td>
+<td>Number of characters to include in preview (default: 300)</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="list_directory_files">list_directory_files</h4>
+<p>List all code files in a directory (recursively)</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>directory</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>Directory path to scan for code files</td>
+</tr>
+<tr>
+<td><code>recursive</code></td>
+<td>boolean</td>
+<td><code>true</code></td>
+<td>Recursively scan subdirectories (default: true)</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="search_files">search_files</h4>
+<p>Search for text across files and return matching snippets</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>directory</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>Directory to search (recursively)</td>
+</tr>
+<tr>
+<td><code>query</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>Text to search for (case-insensitive)</td>
+</tr>
+<tr>
+<td><code>context_chars</code></td>
+<td>integer</td>
+<td><code>150</code></td>
+<td>Characters of context around match (default: 150)</td>
+</tr>
+<tr>
+<td><code>max_results</code></td>
+<td>integer</td>
+<td><code>5</code></td>
+<td>Maximum number of files with matches (default: 5)</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="search_content">search_content</h4>
+<p>Search inside converted document content across a directory, ranked by term frequency. Returns ranked snippets with source and score. Dual output: Markdown or JSON.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>query</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>Search terms</td>
+</tr>
+<tr>
+<td><code>directory</code></td>
+<td>string</td>
+<td><code>&quot;.&quot;</code></td>
+<td>Directory to search (recursive)</td>
+</tr>
+<tr>
+<td><code>max_results</code></td>
+<td>integer</td>
+<td><code>10</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>output_format</code></td>
+<td>string</td>
+<td><code>&quot;markdown&quot;</code></td>
+<td>One of: <code>markdown</code>, <code>json</code></td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="get_recently_modified_files">get_recently_modified_files</h4>
+<p>List recently modified files in a directory</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>directory</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>Directory to scan</td>
+</tr>
+<tr>
+<td><code>limit</code></td>
+<td>integer</td>
+<td><code>10</code></td>
+<td>Maximum number of files to return (default: 10)</td>
+</tr>
+<tr>
+<td><code>recursive</code></td>
+<td>boolean</td>
+<td><code>true</code></td>
+<td>Recursively scan subdirectories (default: true)</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="find_note_by_alias_or_title">find_note_by_alias_or_title</h4>
+<p>Fuzzy lookup to find a file by name, filename snippet, or frontmatter alias</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>search_term</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>Conceptual name, filename snippet, or alias to search for</td>
+</tr>
+<tr>
+<td><code>directory</code></td>
+<td>string</td>
+<td><code>&quot;.&quot;</code></td>
+<td>Root directory to search (default: current directory)</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="get_vault_statistics">get_vault_statistics</h4>
+<p>Returns statistics about a directory: file counts by type, top-level folder list, and top 20 most frequent tags from Markdown files</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>directory</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>Root directory to analyze</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="extract_active_todos">extract_active_todos</h4>
+<p>Scans for uncompleted tasks (lines containing '- [ ]') and returns them grouped by file</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>directory</code></td>
+<td>string</td>
+<td><code>&quot;.&quot;</code></td>
+<td>Root directory to scan (default: current directory)</td>
+</tr>
+<tr>
+<td><code>folder_scope</code></td>
+<td>string</td>
+<td></td>
+<td>Optional subfolder path to restrict scan</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="resolve_and_validate_links">resolve_and_validate_links</h4>
+<p>Validates a list of note names or file paths against real files on disk</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>links</code></td>
+<td>array</td>
+<td><em>required</em></td>
+<td>Note names, filenames, or paths to validate</td>
+</tr>
+<tr>
+<td><code>directory</code></td>
+<td>string</td>
+<td><code>&quot;.&quot;</code></td>
+<td>Root directory to search (default: current directory)</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="get_graph_relationships">get_graph_relationships</h4>
+<p>Map wiki-link connections: outlinks (references this file makes) and backlinks (files that reference this file)</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>path</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>File path to analyze</td>
+</tr>
+<tr>
+<td><code>directory</code></td>
+<td>string</td>
+<td><code>&quot;.&quot;</code></td>
+<td>Root directory to scan for backlinks (default: current directory)</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="editing-files">Editing files</h3>
+<h4 id="create_or_append_file">create_or_append_file</h4>
+<p>Create a new file with content, or append/overwrite an existing file</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>content</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>Content to write or append</td>
+</tr>
+<tr>
+<td><code>path</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>Path to the file to create or modify</td>
+</tr>
+<tr>
+<td><code>mode</code></td>
+<td>string</td>
+<td><code>&quot;create&quot;</code></td>
+<td>Mode: 'create' (fails if exists), 'append' (add to end), 'overwrite' (replace entirely) One of: <code>create</code>, <code>append</code>, <code>overwrite</code></td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="batch_create_notes">batch_create_notes</h4>
+<p>Create multiple new files in one call</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>notes</code></td>
+<td>array</td>
+<td><em>required</em></td>
+<td>Array of {path, content} objects (up to 20)</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="safe_append_or_replace_section">safe_append_or_replace_section</h4>
+<p>Updates content under a specific heading in a Markdown file without touching the rest of the document</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>content</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>Markdown content to insert</td>
+</tr>
+<tr>
+<td><code>heading</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>Heading name to target (without # symbols, e.g. 'Action Items')</td>
+</tr>
+<tr>
+<td><code>path</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>Path to the Markdown file</td>
+</tr>
+<tr>
+<td><code>mode</code></td>
+<td>string</td>
+<td><code>&quot;append&quot;</code></td>
+<td>'append' adds to bottom of section; 'overwrite' replaces everything under the heading One of: <code>append</code>, <code>overwrite</code></td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="upsert_markdown_table">upsert_markdown_table</h4>
+<p>Inserts or overwrites a Markdown table under a specific heading. Creates file if it does not exist</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>headers</code></td>
+<td>array</td>
+<td><em>required</em></td>
+<td>Column names for the table</td>
+</tr>
+<tr>
+<td><code>heading</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>Section heading under which the table should be placed</td>
+</tr>
+<tr>
+<td><code>path</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>Path to the Markdown file (will be created if absent)</td>
+</tr>
+<tr>
+<td><code>rows</code></td>
+<td>array</td>
+<td><em>required</em></td>
+<td>Array of rows, each an array of cell strings</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="update_note_properties">update_note_properties</h4>
+<p>Update YAML frontmatter properties in a Markdown file without changing the body</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>path</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>Path to the Markdown file</td>
+</tr>
+<tr>
+<td><code>properties</code></td>
+<td>object</td>
+<td><em>required</em></td>
+<td>Key-value pairs to set or update (set value to null to remove)</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="move_or_rename_file">move_or_rename_file</h4>
+<p>Move or rename a file or directory to a new path</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>new_path</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>Destination path (including new filename)</td>
+</tr>
+<tr>
+<td><code>old_path</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>Current file or directory path</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="delete_file">delete_file</h4>
+<p>Permanently delete a file or directory (irreversible)</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>path</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>Path to file or directory to delete</td>
+</tr>
+<tr>
+<td><code>recursive</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Required true to delete non-empty directories (default: false)</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="obsidian-vaults">Obsidian vaults</h3>
+<h4 id="obsidian_vault_index">obsidian_vault_index</h4>
+<p>Index an Obsidian vault: note/attachment counts, tag frequencies, aliases, broken and ambiguous wikilinks, and optionally orphan notes. Understands [[link|alias]], [[note#heading]], [[note#^block]], ![[embeds]] and frontmatter aliases.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>include_orphans</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>List notes with no inbound links (default: false)</td>
+</tr>
+<tr>
+<td><code>vault_path</code></td>
+<td>string</td>
+<td></td>
+<td>Path to the vault root directory. Optional when the server runs with --base-dir (defaults to the first base dir)</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="obsidian_get_note">obsidian_get_note</h4>
+<p>Get a note by path, filename stem, or frontmatter alias: parsed YAML frontmatter, aliases, tags (frontmatter + inline #tags), headings, outgoing wikilinks, backlink count, and content. Optionally transclude ![[embeds]] recursively.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>note</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>Note path, stem, or alias</td>
+</tr>
+<tr>
+<td><code>inline_embeds</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Replace ![[embeds]] with the embedded note content (default: false)</td>
+</tr>
+<tr>
+<td><code>max_embed_depth</code></td>
+<td>integer</td>
+<td><code>3</code></td>
+<td>Maximum transclusion recursion depth (default: 3)</td>
+</tr>
+<tr>
+<td><code>vault_path</code></td>
+<td>string</td>
+<td></td>
+<td>Path to the vault root directory. Optional when the server runs with --base-dir (defaults to the first base dir)</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="obsidian_search">obsidian_search</h4>
+<p>Search an Obsidian vault by tag (with nested-tag prefix matching), alias, frontmatter field (key or key=value), or full text.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mode</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>One of: tag, alias, field, text One of: <code>tag</code>, <code>alias</code>, <code>field</code>, <code>text</code></td>
+</tr>
+<tr>
+<td><code>query</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>Search query; for field mode use 'key' or 'key=value'</td>
+</tr>
+<tr>
+<td><code>limit</code></td>
+<td>integer</td>
+<td><code>50</code></td>
+<td>Maximum hits (default: 50)</td>
+</tr>
+<tr>
+<td><code>vault_path</code></td>
+<td>string</td>
+<td></td>
+<td>Path to the vault root directory. Optional when the server runs with --base-dir (defaults to the first base dir)</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="obsidian_resolve_link">obsidian_resolve_link</h4>
+<p>Resolve a wikilink string ([[target#heading|alias]], alias, path, or ^block form) using Obsidian's shortest-path rules. Reports Resolved/Ambiguous/Broken, whether the heading exists, and the block anchor line.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>link</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>Link text, with or without [[ ]]</td>
+</tr>
+<tr>
+<td><code>from_note</code></td>
+<td>string</td>
+<td></td>
+<td>Source note for same-folder disambiguation (optional)</td>
+</tr>
+<tr>
+<td><code>vault_path</code></td>
+<td>string</td>
+<td></td>
+<td>Path to the vault root directory. Optional when the server runs with --base-dir (defaults to the first base dir)</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="obsidian_get_backlinks">obsidian_get_backlinks</h4>
+<p>List all inbound wikilinks to a note — including alias, heading, block, and embed forms — with the linking note and the source line as context.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>note</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>Note path, stem, or alias</td>
+</tr>
+<tr>
+<td><code>vault_path</code></td>
+<td>string</td>
+<td></td>
+<td>Path to the vault root directory. Optional when the server runs with --base-dir (defaults to the first base dir)</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="obsidian_list_tasks">obsidian_list_tasks</h4>
+<p>List checkbox tasks across the vault or one note, with all states ([ ] open, [x] done, [/] in progress, [-] cancelled, [&gt;] forwarded, ...), nesting depth, #tags, and Tasks-plugin dates (📅 due, ✅ done, ⏳ scheduled, 🛫 start, 🔁 recurrence).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>note</code></td>
+<td>string</td>
+<td></td>
+<td>Limit to one note (path, stem, or alias)</td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>string</td>
+<td></td>
+<td>Filter: open, done, in_progress, cancelled, forwarded, or a raw state char</td>
+</tr>
+<tr>
+<td><code>vault_path</code></td>
+<td>string</td>
+<td></td>
+<td>Path to the vault root directory. Optional when the server runs with --base-dir (defaults to the first base dir)</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="obsidian_get_vault_config">obsidian_get_vault_config</h4>
+<p>Read the vault's .obsidian configuration: attachment folder, new-link format, daily-notes folder/format/template, templates folder, and enabled core plugins.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>vault_path</code></td>
+<td>string</td>
+<td></td>
+<td>Path to the vault root directory. Optional when the server runs with --base-dir (defaults to the first base dir)</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="obsidian_create_note_from_template">obsidian_create_note_from_template</h4>
+<p>Create a note (or today's daily note per .obsidian/daily-notes.json) from a template, substituting {{title}}, {{date}}, {{time}}, and {{date:FORMAT}}. Refuses to overwrite existing notes.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>daily</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Create today's daily note using the vault's daily-notes settings (default: false)</td>
+</tr>
+<tr>
+<td><code>template</code></td>
+<td>string</td>
+<td></td>
+<td>Vault-relative template path (default: daily-notes template when daily=true)</td>
+</tr>
+<tr>
+<td><code>title</code></td>
+<td>string</td>
+<td></td>
+<td>Note title, optionally with folder ('projects/New Idea'). Required unless daily=true</td>
+</tr>
+<tr>
+<td><code>vault_path</code></td>
+<td>string</td>
+<td></td>
+<td>Path to the vault root directory. Optional when the server runs with --base-dir (defaults to the first base dir)</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="obsidian_rename_note">obsidian_rename_note</h4>
+<p>Rename or move a note and rewrite every inbound wikilink (preserving |alias, #heading, and #^block fragments), like Obsidian's own rename. dry_run defaults to true — pass dry_run=false to apply.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>new_name</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>New stem (same folder) or vault-relative path</td>
+</tr>
+<tr>
+<td><code>note</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>Note to rename (path, stem, or alias)</td>
+</tr>
+<tr>
+<td><code>dry_run</code></td>
+<td>boolean</td>
+<td><code>true</code></td>
+<td>Preview changes without writing (default: true)</td>
+</tr>
+<tr>
+<td><code>vault_path</code></td>
+<td>string</td>
+<td></td>
+<td>Path to the vault root directory. Optional when the server runs with --base-dir (defaults to the first base dir)</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="obsidian_convert_canvas">obsidian_convert_canvas</h4>
+<p>Convert an Obsidian .canvas file (JsonCanvas: text/file/link/group nodes and edges) to structured Markdown with groups, nodes in reading order, and connections.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>canvas_path</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>Path to the .canvas file</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="obsidian_extract_dataview_fields">obsidian_extract_dataview_fields</h4>
+<p>Extract Dataview fields — inline 'key:: value' (line, [bracketed], (parenthesized) forms) and frontmatter properties — across the vault or one note, optionally filtered by field name.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>field</code></td>
+<td>string</td>
+<td></td>
+<td>Only this field name (case-insensitive)</td>
+</tr>
+<tr>
+<td><code>note</code></td>
+<td>string</td>
+<td></td>
+<td>Limit to one note (path, stem, or alias)</td>
+</tr>
+<tr>
+<td><code>vault_path</code></td>
+<td>string</td>
+<td></td>
+<td>Path to the vault root directory. Optional when the server runs with --base-dir (defaults to the first base dir)</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="retrieval-and-knowledge">Retrieval and knowledge</h3>
+<h4 id="chunk_markdown">chunk_markdown</h4>
+<p>Split a Markdown/document file into heading-aware, token-bounded chunks for RAG/embeddings. Dual output: readable Markdown or structured JSON (output_format=json).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>content</code></td>
+<td>string</td>
+<td></td>
+<td>Inline Markdown/text to chunk instead of a file.</td>
+</tr>
+<tr>
+<td><code>file_path</code></td>
+<td>string</td>
+<td></td>
+<td>File to chunk (any supported format). Provide this or 'content'.</td>
+</tr>
+<tr>
+<td><code>max_tokens</code></td>
+<td>integer</td>
+<td><code>512</code></td>
+<td>Max approximate tokens per chunk</td>
+</tr>
+<tr>
+<td><code>output_format</code></td>
+<td>string</td>
+<td><code>&quot;markdown&quot;</code></td>
+<td>One of: <code>markdown</code>, <code>json</code></td>
+</tr>
+<tr>
+<td><code>overlap</code></td>
+<td>integer</td>
+<td><code>64</code></td>
+<td>Word overlap between adjacent chunks</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="extract_chunks_for_rag">extract_chunks_for_rag</h4>
+<p>Convert any supported file to Markdown then chunk it into JSON records ({id, text, metadata}) ready for embedding. Primary ingestion entry point for RAG pipelines.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>content</code></td>
+<td>string</td>
+<td></td>
+<td>Inline content instead of a file.</td>
+</tr>
+<tr>
+<td><code>file_path</code></td>
+<td>string</td>
+<td></td>
+<td>File to ingest (any supported format).</td>
+</tr>
+<tr>
+<td><code>max_tokens</code></td>
+<td>integer</td>
+<td><code>512</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>output_format</code></td>
+<td>string</td>
+<td><code>&quot;json&quot;</code></td>
+<td>One of: <code>markdown</code>, <code>json</code></td>
+</tr>
+<tr>
+<td><code>overlap</code></td>
+<td>integer</td>
+<td><code>64</code></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="retrieve_context">retrieve_context</h4>
+<p>RAG retrieval: rank chunks across a directory (or file) against a query and assemble the top ones into one context block under a token budget, with citations. The retrieval step to feed an LLM. Dual output.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>query</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>The question/topic to retrieve context for</td>
+</tr>
+<tr>
+<td><code>directory</code></td>
+<td>string</td>
+<td><code>&quot;.&quot;</code></td>
+<td>Directory to search (recursive)</td>
+</tr>
+<tr>
+<td><code>embeddings</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Use vector embeddings instead of TF/SimHash heuristics (persistent per-directory index; falls back to hashed vectors when no model is available)</td>
+</tr>
+<tr>
+<td><code>file_path</code></td>
+<td>string</td>
+<td></td>
+<td>Single file to retrieve from instead of a directory</td>
+</tr>
+<tr>
+<td><code>max_tokens</code></td>
+<td>integer</td>
+<td><code>2000</code></td>
+<td>Context token budget</td>
+</tr>
+<tr>
+<td><code>output_format</code></td>
+<td>string</td>
+<td><code>&quot;markdown&quot;</code></td>
+<td>One of: <code>markdown</code>, <code>json</code></td>
+</tr>
+<tr>
+<td><code>top_k</code></td>
+<td>integer</td>
+<td><code>8</code></td>
+<td>Max number of chunks</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="build_knowledge_index">build_knowledge_index</h4>
+<p>Flagship 'second brain' export: one JSON artifact bundling summary, outline, tags, keywords, stats, and RAG chunks for a document — a single object an AI agent or vector DB can ingest to 'know' the note. Always JSON.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>content</code></td>
+<td>string</td>
+<td></td>
+<td>Inline content instead of a file</td>
+</tr>
+<tr>
+<td><code>file_path</code></td>
+<td>string</td>
+<td></td>
+<td>File to index (any supported format)</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="get_document_outline">get_document_outline</h4>
+<p>Extract a nested heading outline (level/title/anchor/children) from a document. Dual output: Markdown list or JSON tree.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>content</code></td>
+<td>string</td>
+<td></td>
+<td>Inline content instead of a file.</td>
+</tr>
+<tr>
+<td><code>file_path</code></td>
+<td>string</td>
+<td></td>
+<td>File to outline (any supported format).</td>
+</tr>
+<tr>
+<td><code>output_format</code></td>
+<td>string</td>
+<td><code>&quot;markdown&quot;</code></td>
+<td>One of: <code>markdown</code>, <code>json</code></td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="summarize_document">summarize_document</h4>
+<p>Extractive TL;DR: rank sentences by keyword density and position and return the top ones. Deterministic, no LLM. Dual output.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>content</code></td>
+<td>string</td>
+<td></td>
+<td>Inline content instead of a file</td>
+</tr>
+<tr>
+<td><code>file_path</code></td>
+<td>string</td>
+<td></td>
+<td>File to summarize</td>
+</tr>
+<tr>
+<td><code>output_format</code></td>
+<td>string</td>
+<td><code>&quot;markdown&quot;</code></td>
+<td>One of: <code>markdown</code>, <code>json</code></td>
+</tr>
+<tr>
+<td><code>sentences</code></td>
+<td>integer</td>
+<td><code>3</code></td>
+<td>Number of sentences to return</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="extract_tags">extract_tags</h4>
+<p>Extract #tags and frontmatter tags. With 'directory' builds a vault-wide tag index {tag, count, files}; with 'file_path'/'content' returns tags for one note. Dual output.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>content</code></td>
+<td>string</td>
+<td></td>
+<td>Inline content instead of a file</td>
+</tr>
+<tr>
+<td><code>directory</code></td>
+<td>string</td>
+<td></td>
+<td>Vault directory to build a tag index from</td>
+</tr>
+<tr>
+<td><code>file_path</code></td>
+<td>string</td>
+<td></td>
+<td>Single file to extract tags from</td>
+</tr>
+<tr>
+<td><code>output_format</code></td>
+<td>string</td>
+<td><code>&quot;markdown&quot;</code></td>
+<td>One of: <code>markdown</code>, <code>json</code></td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="extract_keywords">extract_keywords</h4>
+<p>Salient terms for a document via TF-IDF (pass 'directory' to use the vault as the IDF corpus). Answers 'what is this note about'. Dual output.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>content</code></td>
+<td>string</td>
+<td></td>
+<td>Inline content instead of a file</td>
+</tr>
+<tr>
+<td><code>directory</code></td>
+<td>string</td>
+<td></td>
+<td>Optional corpus directory for IDF weighting</td>
+</tr>
+<tr>
+<td><code>file_path</code></td>
+<td>string</td>
+<td></td>
+<td>File to analyze</td>
+</tr>
+<tr>
+<td><code>output_format</code></td>
+<td>string</td>
+<td><code>&quot;markdown&quot;</code></td>
+<td>One of: <code>markdown</code>, <code>json</code></td>
+</tr>
+<tr>
+<td><code>top_n</code></td>
+<td>integer</td>
+<td><code>10</code></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="extract_entities">extract_entities</h4>
+<p>Lightweight entity extraction: URLs, emails, dates, and capitalized name phrases, aggregated with counts. Dual output.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>content</code></td>
+<td>string</td>
+<td></td>
+<td>Inline content instead of a file</td>
+</tr>
+<tr>
+<td><code>file_path</code></td>
+<td>string</td>
+<td></td>
+<td>File to analyze</td>
+</tr>
+<tr>
+<td><code>output_format</code></td>
+<td>string</td>
+<td><code>&quot;markdown&quot;</code></td>
+<td>One of: <code>markdown</code>, <code>json</code></td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="extract_qa_pairs">extract_qa_pairs</h4>
+<p>Mine Q:/A: lines and '?'-terminated headings into {question, answer, source} pairs — flashcards, eval sets, or RAG ground-truth. Dual output.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>content</code></td>
+<td>string</td>
+<td></td>
+<td>Inline content instead of a file</td>
+</tr>
+<tr>
+<td><code>file_path</code></td>
+<td>string</td>
+<td></td>
+<td>File to mine</td>
+</tr>
+<tr>
+<td><code>output_format</code></td>
+<td>string</td>
+<td><code>&quot;markdown&quot;</code></td>
+<td>One of: <code>markdown</code>, <code>json</code></td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="find_related_notes">find_related_notes</h4>
+<p>Find notes similar to a given note via cosine similarity over TF vectors, boosted by shared tags/links. Powers 'see also' and RAG neighbor expansion. Dual output.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>file_path</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>The note to find neighbors for</td>
+</tr>
+<tr>
+<td><code>directory</code></td>
+<td>string</td>
+<td><code>&quot;.&quot;</code></td>
+<td>Vault directory to search</td>
+</tr>
+<tr>
+<td><code>embeddings</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Use vector embeddings instead of TF/SimHash heuristics (persistent per-directory index; falls back to hashed vectors when no model is available)</td>
+</tr>
+<tr>
+<td><code>max_results</code></td>
+<td>integer</td>
+<td><code>5</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>output_format</code></td>
+<td>string</td>
+<td><code>&quot;markdown&quot;</code></td>
+<td>One of: <code>markdown</code>, <code>json</code></td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="find_duplicates">find_duplicates</h4>
+<p>Detect near-duplicate documents across a directory using SimHash. Returns groups of similar files with a similarity score. Dual output.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>directory</code></td>
+<td>string</td>
+<td><code>&quot;.&quot;</code></td>
+<td>Directory to scan (recursive)</td>
+</tr>
+<tr>
+<td><code>embeddings</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Use vector embeddings instead of TF/SimHash heuristics (persistent per-directory index; falls back to hashed vectors when no model is available)</td>
+</tr>
+<tr>
+<td><code>min_similarity</code></td>
+<td>number</td>
+<td><code>0.9</code></td>
+<td>Minimum cosine similarity to group (embeddings mode)</td>
+</tr>
+<tr>
+<td><code>output_format</code></td>
+<td>string</td>
+<td><code>&quot;markdown&quot;</code></td>
+<td>One of: <code>markdown</code>, <code>json</code></td>
+</tr>
+<tr>
+<td><code>threshold</code></td>
+<td>integer</td>
+<td><code>3</code></td>
+<td>Max differing bits (0-64); lower is stricter (SimHash mode)</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="cluster_documents">cluster_documents</h4>
+<p>Cluster documents in a directory by topic via cosine similarity over term vectors. Returns labeled groups with top terms. Dual output.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>directory</code></td>
+<td>string</td>
+<td><code>&quot;.&quot;</code></td>
+<td>Directory to cluster (recursive)</td>
+</tr>
+<tr>
+<td><code>embeddings</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Use vector embeddings instead of TF/SimHash heuristics (persistent per-directory index; falls back to hashed vectors when no model is available)</td>
+</tr>
+<tr>
+<td><code>min_similarity</code></td>
+<td>number</td>
+<td><code>0.2</code></td>
+<td>Minimum cosine similarity to join a cluster</td>
+</tr>
+<tr>
+<td><code>output_format</code></td>
+<td>string</td>
+<td><code>&quot;markdown&quot;</code></td>
+<td>One of: <code>markdown</code>, <code>json</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="text-analysis">Text analysis</h3>
+<h4 id="analyze_text">analyze_text</h4>
+<p>Complete text metrics: word/character/space/token counts plus sorted frequency tables for words, characters, and tokens. Modular provider-aware tokenization — openai (tiktoken, exact), anthropic (cl100k proxy, estimate), meta/llama/qwen/deepseek (exact with a tokenizer.json via tokenizer_file, else estimate), grok (estimate), heuristic. Estimated counts are clearly flagged.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>content</code></td>
+<td>string</td>
+<td></td>
+<td>Inline text to analyze</td>
+</tr>
+<tr>
+<td><code>file_path</code></td>
+<td>string</td>
+<td></td>
+<td>File to analyze instead of inline content</td>
+</tr>
+<tr>
+<td><code>model</code></td>
+<td>string</td>
+<td></td>
+<td>Model hint for the provider (e.g. gpt-4o vs gpt-4 selects o200k vs cl100k)</td>
+</tr>
+<tr>
+<td><code>output_format</code></td>
+<td>string</td>
+<td><code>&quot;markdown&quot;</code></td>
+<td>markdown (default) or json</td>
+</tr>
+<tr>
+<td><code>provider</code></td>
+<td>string</td>
+<td><code>&quot;anthropic&quot;</code></td>
+<td>Tokenizer provider: openai, anthropic, meta, llama, qwen, deepseek, grok, heuristic (default: anthropic)</td>
+</tr>
+<tr>
+<td><code>tokenizer_file</code></td>
+<td>string</td>
+<td></td>
+<td>Path to a HuggingFace tokenizer.json for exact meta/qwen/deepseek counts</td>
+</tr>
+<tr>
+<td><code>top</code></td>
+<td>integer</td>
+<td><code>50</code></td>
+<td>Rows per frequency table (default 50; 0 = all)</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="count_tokens">count_tokens</h4>
+<p>Estimate token count for a file/content and show whether it fits each model's context window (Opus 4.8, Sonnet 5, Haiku 4.5). Dual output.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>content</code></td>
+<td>string</td>
+<td></td>
+<td>Inline content instead of a file</td>
+</tr>
+<tr>
+<td><code>file_path</code></td>
+<td>string</td>
+<td></td>
+<td>File to measure (any supported format)</td>
+</tr>
+<tr>
+<td><code>output_format</code></td>
+<td>string</td>
+<td><code>&quot;markdown&quot;</code></td>
+<td>One of: <code>markdown</code>, <code>json</code></td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="get_text_statistics">get_text_statistics</h4>
+<p>Word/vocabulary statistics for a file: total words, distinct words, vocabulary richness, sentence/paragraph counts, and a per-word frequency table. Dual output: Markdown or JSON.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>content</code></td>
+<td>string</td>
+<td></td>
+<td>Inline content instead of a file.</td>
+</tr>
+<tr>
+<td><code>file_path</code></td>
+<td>string</td>
+<td></td>
+<td>File to analyze (any supported format).</td>
+</tr>
+<tr>
+<td><code>min_length</code></td>
+<td>integer</td>
+<td><code>1</code></td>
+<td>Ignore words shorter than this</td>
+</tr>
+<tr>
+<td><code>output_format</code></td>
+<td>string</td>
+<td><code>&quot;markdown&quot;</code></td>
+<td>One of: <code>markdown</code>, <code>json</code></td>
+</tr>
+<tr>
+<td><code>stopwords</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Exclude common English stopwords</td>
+</tr>
+<tr>
+<td><code>top_n</code></td>
+<td>integer</td>
+<td><code>25</code></td>
+<td>Number of top words to report</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="get_corpus_statistics">get_corpus_statistics</h4>
+<p>Aggregate word statistics across a directory: per-document word/distinct counts plus corpus totals and global distinct-word count. Dual output: Markdown or JSON.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>directory</code></td>
+<td>string</td>
+<td><code>&quot;.&quot;</code></td>
+<td>Directory to analyze (recursive)</td>
+</tr>
+<tr>
+<td><code>output_format</code></td>
+<td>string</td>
+<td><code>&quot;markdown&quot;</code></td>
+<td>One of: <code>markdown</code>, <code>json</code></td>
+</tr>
+<tr>
+<td><code>stopwords</code></td>
+<td>boolean</td>
+<td><code>true</code></td>
+<td>Exclude common English stopwords</td>
+</tr>
+<tr>
+<td><code>top_n</code></td>
+<td>integer</td>
+<td><code>25</code></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="analyze_readability">analyze_readability</h4>
+<p>Compute Flesch Reading Ease and Flesch-Kincaid grade level with word/sentence/syllable counts. Dual output.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>content</code></td>
+<td>string</td>
+<td></td>
+<td>Inline content instead of a file</td>
+</tr>
+<tr>
+<td><code>file_path</code></td>
+<td>string</td>
+<td></td>
+<td>File to analyze (any supported format)</td>
+</tr>
+<tr>
+<td><code>output_format</code></td>
+<td>string</td>
+<td><code>&quot;markdown&quot;</code></td>
+<td>One of: <code>markdown</code>, <code>json</code></td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="detect_natural_language">detect_natural_language</h4>
+<p>Detect the natural language of a document (English/Spanish/French/German/Portuguese/Italian) via function-word analysis. Dual output.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>content</code></td>
+<td>string</td>
+<td></td>
+<td>Inline content instead of a file</td>
+</tr>
+<tr>
+<td><code>file_path</code></td>
+<td>string</td>
+<td></td>
+<td>File to analyze (any supported format)</td>
+</tr>
+<tr>
+<td><code>output_format</code></td>
+<td>string</td>
+<td><code>&quot;markdown&quot;</code></td>
+<td>One of: <code>markdown</code>, <code>json</code></td>
+</tr>
+<tr>
+<td><code>top_n</code></td>
+<td>integer</td>
+<td><code>3</code></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="classify_document">classify_document</h4>
+<p>Heuristic topic/content-type classification (technical, finance, legal, correspondence, academic, marketing) via keyword signals. Dual output. See ai_classify for the LLM version.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>content</code></td>
+<td>string</td>
+<td></td>
+<td>Inline content instead of a file</td>
+</tr>
+<tr>
+<td><code>file_path</code></td>
+<td>string</td>
+<td></td>
+<td>File to classify (any supported format)</td>
+</tr>
+<tr>
+<td><code>output_format</code></td>
+<td>string</td>
+<td><code>&quot;markdown&quot;</code></td>
+<td>One of: <code>markdown</code>, <code>json</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="claude-backed">Claude-backed</h3>
+<h4 id="ai_summarize">ai_summarize</h4>
+<p>Abstractive summary via the Claude API (requires ANTHROPIC_API_KEY; returns a setup note if absent). Local alternative: summarize_document.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>content</code></td>
+<td>string</td>
+<td></td>
+<td>Inline content instead of a file</td>
+</tr>
+<tr>
+<td><code>file_path</code></td>
+<td>string</td>
+<td></td>
+<td>File to summarize (any supported format)</td>
+</tr>
+<tr>
+<td><code>max_tokens</code></td>
+<td>integer</td>
+<td><code>600</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>model</code></td>
+<td>string</td>
+<td></td>
+<td>Override model (default claude-haiku-4-5)</td>
+</tr>
+<tr>
+<td><code>style</code></td>
+<td>string</td>
+<td><code>&quot;concise&quot;</code></td>
+<td>Summary style, e.g. concise, detailed, bullet points</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="ai_ask">ai_ask</h4>
+<p>RAG question-answering via the Claude API: retrieves relevant context across a directory/file, then answers grounded in it with citations (requires ANTHROPIC_API_KEY).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>question</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>The question to answer</td>
+</tr>
+<tr>
+<td><code>directory</code></td>
+<td>string</td>
+<td><code>&quot;.&quot;</code></td>
+<td>Directory to retrieve context from</td>
+</tr>
+<tr>
+<td><code>file_path</code></td>
+<td>string</td>
+<td></td>
+<td>Single file to answer from instead of a directory</td>
+</tr>
+<tr>
+<td><code>max_tokens</code></td>
+<td>integer</td>
+<td><code>800</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>model</code></td>
+<td>string</td>
+<td></td>
+<td>Override model (default claude-haiku-4-5)</td>
+</tr>
+<tr>
+<td><code>output_format</code></td>
+<td>string</td>
+<td><code>&quot;markdown&quot;</code></td>
+<td>One of: <code>markdown</code>, <code>json</code></td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="ai_tag">ai_tag</h4>
+<p>Suggest topical tags for a document via the Claude API (requires ANTHROPIC_API_KEY). Local alternative: extract_keywords.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>content</code></td>
+<td>string</td>
+<td></td>
+<td>Inline content instead of a file</td>
+</tr>
+<tr>
+<td><code>file_path</code></td>
+<td>string</td>
+<td></td>
+<td>File to tag (any supported format)</td>
+</tr>
+<tr>
+<td><code>max_tags</code></td>
+<td>integer</td>
+<td><code>8</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>model</code></td>
+<td>string</td>
+<td></td>
+<td>Override model (default claude-haiku-4-5)</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="ai_translate">ai_translate</h4>
+<p>Translate a document to a target language via the Claude API, preserving Markdown (requires ANTHROPIC_API_KEY).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>target_language</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>Target language, e.g. Spanish, French</td>
+</tr>
+<tr>
+<td><code>content</code></td>
+<td>string</td>
+<td></td>
+<td>Inline content instead of a file</td>
+</tr>
+<tr>
+<td><code>file_path</code></td>
+<td>string</td>
+<td></td>
+<td>File to translate (any supported format)</td>
+</tr>
+<tr>
+<td><code>max_tokens</code></td>
+<td>integer</td>
+<td><code>2000</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>model</code></td>
+<td>string</td>
+<td></td>
+<td>Override model (default claude-haiku-4-5)</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="ai_classify">ai_classify</h4>
+<p>Classify a document into caller-provided labels via the Claude API (requires ANTHROPIC_API_KEY). Local alternative: classify_document.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>labels</code></td>
+<td>array</td>
+<td><em>required</em></td>
+<td>Candidate labels</td>
+</tr>
+<tr>
+<td><code>content</code></td>
+<td>string</td>
+<td></td>
+<td>Inline content instead of a file</td>
+</tr>
+<tr>
+<td><code>file_path</code></td>
+<td>string</td>
+<td></td>
+<td>File to classify (any supported format)</td>
+</tr>
+<tr>
+<td><code>model</code></td>
+<td>string</td>
+<td></td>
+<td>Override model (default claude-haiku-4-5)</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="help">Help</h3>
+<h4 id="get_tool_help">get_tool_help</h4>
+<p>Get help on available tools. Specify a tool name for detailed help, or omit for a summary of all tools</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tool_name</code></td>
+<td>string</td>
+<td></td>
+<td>Name of a specific tool (omit for full list)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="environment">Environment</h2>
+<ul>
+<li><code>ANTHROPIC_API_KEY</code> — Enables the <code>ai_*</code> tools, which send document text to the Anthropic API. Without it they return a setup note. Every other tool works without it.</li>
+<li><code>ANTHROPIC_MODEL</code> — Model for the <code>ai_*</code> tools when a call does not name one. Default: <code>claude-haiku-4-5-20251001</code>.</li>
+<li><code>ANTHROPIC_BASE_URL</code> — API address. Default: <code>https://api.anthropic.com</code>.</li>
+<li><code>CHROME</code> — Path of the Chrome, Chromium or Edge program used by the <code>browser_*</code> tools. By default the usual locations are searched.</li>
+<li><code>CHROME_NO_SANDBOX</code> — Set to any value except <code>0</code> to run the browser without its sandbox. This is automatic when running as root on Linux.</li>
+</ul>
+<h2 id="files">Files</h2>
+<ul>
+<li><code>.tomarkdown/embeddings_index.json</code> — Vector index written inside a searched directory when a tool is called with <code>embeddings: true</code>. It is safe to delete and will be rebuilt.</li>
+<li><code>to_markdown_mcp-browser-*</code> — Temporary browser profiles in the system temporary directory. They are removed when the browser closes; leftovers over an hour old are removed at the next launch.</li>
+</ul>
+<h2 id="exit-status">Exit status</h2>
+<ul>
+<li><code>0</code> — Success. This includes a search with no matches and a batch containing files that could not be converted.</li>
+<li><code>1</code> — The operation failed, for example because the source could not be read.</li>
+<li><code>2</code> — The command line was invalid.</li>
+</ul>
+<h2 id="examples">Examples</h2>
+<p>Convert a web page and save it:</p>
+<pre><code class="language-sh">to_markdown_mcp convert https://example.com -o example.md
+</code></pre>
+<p>Convert a PDF:</p>
+<pre><code class="language-sh">to_markdown_mcp convert report.pdf -o report.md
+</code></pre>
+<p>Combine several documents:</p>
+<pre><code class="language-sh">to_markdown_mcp batch notes.docx budget.xlsx slides.pptx -o combined.md
+</code></pre>
+<p>Convert from a pipe, naming the format where needed:</p>
+<pre><code class="language-sh">curl -s https://example.com | to_markdown_mcp convert -
+to_markdown_mcp convert - --type docx &lt; report.docx
+git show HEAD:src/main.rs | to_markdown_mcp convert - --type rust --line-numbers
+</code></pre>
+<p>Search a folder of documents:</p>
+<pre><code class="language-sh">to_markdown_mcp search &quot;quarterly revenue&quot; --dir ~/Documents --max-results 5
+</code></pre>
+<p>See the parameters of one tool, or browse a vault:</p>
+<pre><code class="language-sh">to_markdown_mcp tools obsidian_rename_note
+to_markdown_mcp tui ~/vault
+</code></pre>
+<p>Call a tool without an MCP client:</p>
+<pre><code class="language-sh">echo '{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:1,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;convert_file&quot;,&quot;arguments&quot;:{&quot;file_path&quot;:&quot;notes.rst&quot;}}}' | to_markdown_mcp
+</code></pre>
+<h2 id="caveats">Caveats</h2>
+<p><code>delete_file</code> is permanent, and <code>move_or_rename_file</code>, <code>create_or_append_file</code> and the other editing tools act at once. Only <code>obsidian_rename_note</code> previews its changes by default. Review tool calls in your MCP client before approving them.</p>
+<h2 id="see-also">See also</h2>
+<p>Project page and further guides: <a href="https://github.com/carlomagnoglobal/toMarkdownMCP">https://github.com/carlomagnoglobal/toMarkdownMCP</a></p>
+<p>Desktop viewer: <a href="https://github.com/carlomagnoglobal/toMarkdown-viewer">https://github.com/carlomagnoglobal/toMarkdown-viewer</a></p>
+<p>Report problems at <a href="https://github.com/carlomagnoglobal/toMarkdownMCP/issues">https://github.com/carlomagnoglobal/toMarkdownMCP/issues</a>.</p>
+<h2 id="license">License</h2>
+<p>MIT. Copyright Carlo Magno Global.</p>
+</main>
+</body>
+</html>

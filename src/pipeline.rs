@@ -13,11 +13,19 @@ use crate::{document_converter, feed_email_converter, markup_converter, office_c
 /// `max_bytes` tool parameter overrides it.
 pub const LARGE_FILE_BYTES: u64 = 10 * 1024 * 1024;
 
+/// True for web pages and saved web archives.
+pub fn is_html_ext(ext: &str) -> bool {
+    matches!(
+        ext.to_ascii_lowercase().as_str(),
+        "html" | "htm" | "xhtml" | "mhtml" | "mht" | "webarchive"
+    )
+}
+
 /// True when the extension belongs to a structured format whose converter
 /// must load and transform the entire file (HTML family, markup, binary docs).
 pub fn is_structured_ext(ext: Option<&str>) -> bool {
     let Some(ext) = ext else { return false };
-    matches!(ext, "html" | "htm" | "mhtml" | "webarchive")
+    is_html_ext(ext)
         || markup_converter::is_markup_extension(ext)
         || document_converter::is_document_extension(ext)
         || office_converter::is_office_extension(ext)
@@ -51,6 +59,41 @@ pub fn try_convert_binary_document(path: &Path) -> Option<Result<String, Box<dyn
     } else {
         None
     }
+}
+
+/// Convert document or markup bytes whose format is named by `ext` (`pdf`,
+/// `docx`, `rst`, ...). For sources with no usable path: URLs, stdin, and files
+/// whose extension does not match their format.
+pub fn convert_document_bytes(ext: &str, bytes: &[u8], charset: Option<&str>) -> Result<String, Box<dyn std::error::Error>> {
+    if markup_converter::is_markup_extension(ext) {
+        let text = crate::html_converter::decode_text_bytes(bytes, charset);
+        return Ok(markup_converter::convert_markup(ext, &text));
+    }
+
+    // The document converters read from a path, so spool to a private file.
+    let path = std::env::temp_dir().join(format!("to_markdown_mcp-{}.{}", uuid::Uuid::new_v4(), ext));
+    let result = write_new_file(&path, bytes)
+        .map_err(|e| Box::new(ConversionError::IoError(e.to_string())) as Box<dyn std::error::Error>)
+        .and_then(|()| {
+            try_convert_binary_document(&path).unwrap_or_else(|| {
+                Err(Box::new(ConversionError::ConversionFailed(format!("Unsupported format: {}", ext))))
+            })
+        });
+    let _ = std::fs::remove_file(&path);
+    result
+}
+
+/// Create `path` readable only by this user, failing if it already exists.
+fn write_new_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)?.write_all(bytes)
 }
 
 /// Convert any supported file to Markdown/plain text for RAG/analysis and

@@ -4,6 +4,21 @@ All notable changes to toMarkdownMCP.
 
 ## Unreleased
 
+### Fixed
+
+- `convert` (and the `convert_from_source` tool) now converts PDF, office, email, ebook, CSV and markup sources from files, URLs and stdin. Previously it printed their raw content in a code block.
+- `batch` (and `batch_convert_files`) now converts HTML, MHTML, webarchive and markup files instead of printing their source.
+- `convert_file` accepts `.xhtml` and `.mht`, and upper-case HTML extensions.
+- `--title` is applied to RSS and Atom feeds.
+
+### Changed
+
+- `--type` / `file_type` with a document or markup format name (`docx`, `rst`, `latex`, ...) converts from that format. Use `text` to get the source in a code block.
+
+### Added
+
+- Manual as a man page, Markdown and HTML in `docs/manual/`.
+
 ### Added — GUI: drop into notes and link localization
 
 - **Drop into notes**: Drag files, images, or URLs into the note editor to add content. Image files are instantly embedded into the vault's attachment folder; other files and URLs show a four-action dialog (Copy into vault & link / Link original location / Convert to new linked note / Convert inline, with oversized content requiring confirmation). Multi-file drops apply a single action to all files. Safari/browser image drags download and embed, with a link fallback if offline.
