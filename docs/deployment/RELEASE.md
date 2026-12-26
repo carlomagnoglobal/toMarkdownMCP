@@ -2,6 +2,8 @@
 
 How to cut and publish a toMarkdownMCP release.
 
+> **While the repository is private, only the maintainer decides when to release.** Do not create or push a `v*` tag, run `gh release create`, or start the Release or Docker workflows by hand without their explicit request: each tag starts four binary builds and two Docker image builds, which use up the free GitHub Actions minutes. This does not apply while the repository is public, where standard runners are free. Check with `gh repo view --json visibility -q .visibility`.
+
 ## 0. One-time: making the repo public
 
 GitHub → repo **Settings → General → Danger Zone → Change visibility → Public**. Before flipping:
