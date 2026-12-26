@@ -38,6 +38,14 @@ jobs:
       - name: Test
         run: cargo test --verbose
 
+      - name: Manual is up to date
+        run: |
+          pip install --user --break-system-packages markdown-it-py==3.0.0
+          echo '{"jsonrpc":"2.0","id":"1","method":"tools/list","params":{}}' \
+            | ./target/debug/to_markdown_mcp \
+            | python3 -c "import json,sys; live=json.load(sys.stdin)['result']['tools']; saved=json.load(open('docs/mcp_functions/MCP_TOOL_SCHEMA.json'))['tools']; sys.exit(None if live==saved else 'MCP_TOOL_SCHEMA.json is out of date, see docs/deployment/RELEASE.md')"
+          python3 docs/manual/build.py --check
+
       - name: Protocol smoke (tools/list)
         run: |
           printf '%s\n' '{"jsonrpc":"2.0","id":"1","method":"tools/list","params":{}}' \
