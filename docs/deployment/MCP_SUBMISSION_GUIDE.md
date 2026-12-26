@@ -13,7 +13,7 @@ Ready-to-paste values for registry submission forms. Keep in sync with README/CH
 | Language | Rust |
 | Transport | stdio (JSON-RPC 2.0, newline-delimited) |
 | Command | `/path/to/to_markdown_mcp` (no arguments) |
-| Docker | `docker run -i --rm YOURUSER/tomarkdownmcp` |
+| Docker | `docker run -i --rm carlomagnoglobal/tomarkdownmcp` |
 
 ## Short description (≤140 chars)
 

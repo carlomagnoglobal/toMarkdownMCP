@@ -8,7 +8,7 @@ Fast checklist to get toMarkdownMCP publishing to Docker Hub + the Docker MCP Re
 
 ### 1. Create a Docker Hub account (2 minutes)
 - [ ] https://hub.docker.com/signup → sign up → verify email
-- [ ] Note your username (referred to as `YOURUSER` below)
+- [ ] Note your username (this project uses `carlomagnoglobal`; put your own in the commands below if you publish a fork)
 
 ### 2. Create the repository (1 minute)
 - [ ] Docker Hub → **Create Repository**
@@ -20,9 +20,9 @@ Fast checklist to get toMarkdownMCP publishing to Docker Hub + the Docker MCP Re
 ```bash
 cd /path/to/toMarkdownMCP
 docker login
-docker build -t YOURUSER/tomarkdownmcp:latest -t YOURUSER/tomarkdownmcp:0.1.0 .
-docker push YOURUSER/tomarkdownmcp:latest
-docker push YOURUSER/tomarkdownmcp:0.1.0
+docker build -t carlomagnoglobal/tomarkdownmcp:latest -t carlomagnoglobal/tomarkdownmcp:vX.Y.Z .
+docker push carlomagnoglobal/tomarkdownmcp:latest
+docker push carlomagnoglobal/tomarkdownmcp:vX.Y.Z
 ```
 
 Note: the image includes Chromium so `browser_*` tools work; expect a multi-hundred-MB image. Strip the chromium line from the Dockerfile for a slim build.
@@ -30,7 +30,7 @@ Note: the image includes Chromium so `browser_*` tools work; expect a multi-hund
 ### 4. Smoke test
 
 ```bash
-printf '%s\n' '{"jsonrpc":"2.0","id":"1","method":"tools/list","params":{}}' | docker run -i --rm YOURUSER/tomarkdownmcp | head -c 200
+printf '%s\n' '{"jsonrpc":"2.0","id":"1","method":"tools/list","params":{}}' | docker run -i --rm carlomagnoglobal/tomarkdownmcp | head -c 200
 ```
 
 ---

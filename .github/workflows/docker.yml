@@ -3,6 +3,9 @@ name: Docker
 on:
   push:
     tags: ["v*"]
+  # Builds and tests the image without publishing it.
+  pull_request:
+    paths: ["Dockerfile", ".github/workflows/docker.yml"]
   workflow_dispatch:
     inputs:
       version:
@@ -10,17 +13,82 @@ on:
         required: true
 
 env:
-  REGISTRY: docker.io
-  IMAGE_NAME: ${{ secrets.DOCKER_USERNAME }}/tomarkdownmcp
+  IMAGE_NAME: docker.io/${{ secrets.DOCKER_USERNAME }}/tomarkdownmcp
+
+permissions:
+  contents: read
 
 jobs:
-  build-and-push:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
+  # Each platform is built on its own kind of machine. Compiling for arm64
+  # under emulation took nine times as long.
+  build:
+    name: Build ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    outputs:
+      amd64: ${{ steps.digest.outputs.amd64 }}
+      arm64: ${{ steps.digest.outputs.arm64 }}
     steps:
       - uses: actions/checkout@v7
 
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to Docker Hub
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Build (pull request, not published)
+        if: github.event_name == 'pull_request'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: tomarkdownmcp:test
+          platforms: linux/${{ matrix.arch }}
+
+      # Uploaded without a tag, so nobody gets it until `publish` has run.
+      - name: Build and push by digest
+        id: push
+        if: github.event_name != 'pull_request'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          outputs: type=image,name=${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
+
+      - name: Smoke test
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          image=tomarkdownmcp:test
+          if [ -n "$DIGEST" ]; then image="$IMAGE_NAME@$DIGEST"; fi
+          docker run --rm "$image" --version
+          echo '{"jsonrpc":"2.0","id":"1","method":"tools/list","params":{}}' \
+            | docker run -i --rm "$image" \
+            | python3 -c "import json,sys; assert json.load(sys.stdin)['result']['tools']"
+          docker run --rm --entrypoint chromium "$image" --version
+
+      - name: Record digest
+        id: digest
+        if: github.event_name != 'pull_request'
+        run: echo "${{ matrix.arch }}=${{ steps.push.outputs.digest }}" >> "$GITHUB_OUTPUT"
+
+  publish:
+    name: Publish tags
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
@@ -30,21 +98,14 @@ jobs:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
 
-      - name: Extract version from tag
-        id: meta
+      - name: Tag both platforms as one image
+        env:
+          VERSION: ${{ inputs.version || github.ref_name }}
+          AMD64: ${{ needs.build.outputs.amd64 }}
+          ARM64: ${{ needs.build.outputs.arm64 }}
         run: |
-          if [ -n "${{ github.event.inputs.version }}" ]; then
-            echo "VERSION=${{ github.event.inputs.version }}" >> $GITHUB_OUTPUT
-          else
-            echo "VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
-          fi
-
-      - name: Build and push Docker image
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          push: true
-          tags: |
-            ${{ env.IMAGE_NAME }}:latest
-            ${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.VERSION }}
-          platforms: linux/amd64,linux/arm64
+          : "${AMD64:?missing digest}" "${ARM64:?missing digest}"
+          docker buildx imagetools create \
+            -t "$IMAGE_NAME:latest" -t "$IMAGE_NAME:$VERSION" \
+            "$IMAGE_NAME@$AMD64" "$IMAGE_NAME@$ARM64"
+          docker buildx imagetools inspect "$IMAGE_NAME:$VERSION"
