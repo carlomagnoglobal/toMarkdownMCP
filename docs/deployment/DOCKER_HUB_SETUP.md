@@ -18,10 +18,10 @@ retrieval, and provider-aware text/token analytics. Ships a terminal Markdown
 viewer in the same binary.
 
 ## Usage
-docker run -i --rm YOURUSER/tomarkdownmcp
+docker run -i --rm carlomagnoglobal/tomarkdownmcp
 
 ## Claude Desktop
-{"mcpServers":{"toMarkdown":{"command":"docker","args":["run","-i","--rm","YOURUSER/tomarkdownmcp"]}}}
+{"mcpServers":{"toMarkdown":{"command":"docker","args":["run","-i","--rm","carlomagnoglobal/tomarkdownmcp"]}}}
 
 Source: https://github.com/carlomagnoglobal/toMarkdownMCP (MIT)
 ```
@@ -31,14 +31,14 @@ Source: https://github.com/carlomagnoglobal/toMarkdownMCP (MIT)
 | Tag | Meaning |
 |---|---|
 | `latest` | most recent release |
-| `X.Y.Z` (e.g. `0.1.0`) | immutable, matches the git tag `vX.Y.Z` |
+| `vX.Y.Z` (e.g. `v0.5.0`) | immutable, same as the git tag |
 
-Build both on every release:
+Pushing a `v*` git tag publishes both, for amd64 and arm64, through `.github/workflows/docker.yml`. To do it by hand:
 
 ```bash
-VERSION=0.1.0
-docker build -t YOURUSER/tomarkdownmcp:latest -t YOURUSER/tomarkdownmcp:$VERSION .
-docker push YOURUSER/tomarkdownmcp:latest && docker push YOURUSER/tomarkdownmcp:$VERSION
+VERSION=vX.Y.Z
+docker build -t carlomagnoglobal/tomarkdownmcp:latest -t carlomagnoglobal/tomarkdownmcp:$VERSION .
+docker push carlomagnoglobal/tomarkdownmcp:latest && docker push carlomagnoglobal/tomarkdownmcp:$VERSION
 ```
 
 ## 3. Image notes
@@ -53,7 +53,7 @@ docker push YOURUSER/tomarkdownmcp:latest && docker push YOURUSER/tomarkdownmcp:
 ```bash
 docker buildx create --use --name multi 2>/dev/null || docker buildx use multi
 docker buildx build --platform linux/amd64,linux/arm64 \
-  -t YOURUSER/tomarkdownmcp:latest -t YOURUSER/tomarkdownmcp:$VERSION --push .
+  -t carlomagnoglobal/tomarkdownmcp:latest -t carlomagnoglobal/tomarkdownmcp:$VERSION --push .
 ```
 
 ## 5. Docker MCP Registry

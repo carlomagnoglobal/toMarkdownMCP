@@ -30,8 +30,8 @@ Follow [DOCKER_HUB_QUICK_START.md](DOCKER_HUB_QUICK_START.md):
 
 ```bash
 docker login
-docker build -t YOURUSER/tomarkdownmcp:latest -t YOURUSER/tomarkdownmcp:0.1.0 .
-docker push YOURUSER/tomarkdownmcp:latest && docker push YOURUSER/tomarkdownmcp:0.1.0
+docker build -t carlomagnoglobal/tomarkdownmcp:latest -t carlomagnoglobal/tomarkdownmcp:vX.Y.Z .
+docker push carlomagnoglobal/tomarkdownmcp:latest && docker push carlomagnoglobal/tomarkdownmcp:vX.Y.Z
 ```
 
 Fill the Docker Hub repository Overview from [DOCKER_HUB_SETUP.md](DOCKER_HUB_SETUP.md).
@@ -53,7 +53,7 @@ The modelcontextprotocol org maintains a community servers list (https://github.
 ## Step 6 — Verify listings
 
 - [ ] mcp.so page live and renders correctly
-- [ ] `docker pull YOURUSER/tomarkdownmcp` works from a clean machine
+- [ ] `docker pull carlomagnoglobal/tomarkdownmcp` works from a clean machine
 - [ ] GitHub search for "mcp markdown" surfaces the repo
 
 ## Ongoing

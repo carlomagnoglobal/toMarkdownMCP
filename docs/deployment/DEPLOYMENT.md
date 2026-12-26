@@ -48,15 +48,16 @@ Cross-compile targets work as usual (`cargo build --release --target x86_64-unkn
 
 ## Option 3: Docker
 
-A multi-stage `Dockerfile` ships in the repo. The runtime image includes **Chromium**, so the browser-capture tools work inside the container (this makes the image notably larger; remove the chromium install line if you don't need `browser_*` tools).
+Images for Intel/AMD and ARM are on Docker Hub:
 
 ```bash
-# Build
-docker build -t tomarkdownmcp .
-
 # Run as an MCP stdio server (for clients that spawn docker)
-docker run -i --rm tomarkdownmcp
+docker run -i --rm carlomagnoglobal/tomarkdownmcp
 ```
+
+The image includes **Chromium**, so the browser-capture tools work inside the container (this makes the image notably larger; remove the chromium install line if you don't need `browser_*` tools).
+
+To build it yourself from the repo's `Dockerfile`: `docker build -t tomarkdownmcp .`
 
 Claude Desktop config using Docker:
 
@@ -65,7 +66,7 @@ Claude Desktop config using Docker:
   "mcpServers": {
     "toMarkdown": {
       "command": "docker",
-      "args": ["run", "-i", "--rm", "-v", "/path/to/your/notes:/data", "tomarkdownmcp"]
+      "args": ["run", "-i", "--rm", "-v", "/path/to/your/notes:/data", "carlomagnoglobal/tomarkdownmcp"]
     }
   }
 }

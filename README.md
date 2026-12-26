@@ -85,6 +85,16 @@ The server auto-detects and properly formats code for:
 
 **Filename-Based Detection:** Also detects Dockerfile, Makefile, .bashrc, .gitignore, package.json, Cargo.toml, etc.
 
+## Installing
+
+```bash
+cargo install to_markdown_mcp                        # from crates.io
+docker run -i --rm carlomagnoglobal/tomarkdownmcp    # Docker, Intel/AMD and ARM
+```
+
+Ready-made binaries for macOS, Linux and Windows are on the
+[releases page](https://github.com/carlomagnoglobal/toMarkdownMCP/releases).
+
 ## Building
 
 ### Prerequisites

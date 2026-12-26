@@ -10,8 +10,8 @@
   "command": "to_markdown_mcp",
   "args": [],
   "docker": {
-    "image": "YOURUSER/tomarkdownmcp",
-    "run": ["docker", "run", "-i", "--rm", "YOURUSER/tomarkdownmcp"]
+    "image": "carlomagnoglobal/tomarkdownmcp",
+    "run": ["docker", "run", "-i", "--rm", "carlomagnoglobal/tomarkdownmcp"]
   },
   "categories": ["markdown", "converter", "documents", "obsidian", "rag", "browser", "knowledge-base"],
   "tools_count": 62,
