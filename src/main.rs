@@ -17,7 +17,7 @@ use to_markdown_mcp::{
     toc_generator, tui, web_source, webarchive_parser,
 };
 use to_markdown_mcp::pipeline::{
-    convert_any_to_markdown, is_structured_ext, large_file_error, try_convert_binary_document,
+    convert_any_to_markdown, convert_document_bytes, is_html_ext, is_structured_ext, large_file_error, try_convert_binary_document,
     LARGE_FILE_BYTES,
 };
 
@@ -128,7 +128,7 @@ enum CliCommand {
         /// Write output to this file instead of stdout
         #[arg(short, long, value_name = "FILE")]
         output: Option<std::path::PathBuf>,
-        /// Override language auto-detection (e.g. python, makefile)
+        /// Override format auto-detection: a language (python) or a format (html, pdf, docx)
         #[arg(long = "type", value_name = "LANG")]
         file_type: Option<String>,
         /// Add line numbers to code blocks
@@ -209,7 +209,7 @@ async fn main() -> Result<()> {
         }
         Some(CliCommand::Batch { files, output }) => {
             let args = json!({"file_paths": files});
-            let md = handle_batch_convert_files(&args).map_err(cli_err)?;
+            let md = handle_batch_convert_files(&args).await.map_err(cli_err)?;
             return emit(output.as_deref(), &md);
         }
         Some(CliCommand::Search { query, dir, max_results }) => {
@@ -462,7 +462,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "convert_from_source",
-            "description": "Convert code, HTML, or a saved web archive from any source (file, URL, stdin) to Markdown. Web pages fetched by URL are converted as HTML — script/style text is stripped and relative links are made absolute. Supports HTML/HTM/XHTML, MHTML/MHT (MIME archives saved by Chrome/Edge), .webarchive (Safari), and RSS/Atom feeds, detected from the content type and content itself rather than the file extension alone. For JavaScript-rendered or login-gated pages use browser_open_url instead.",
+            "description": "Convert code, HTML, a saved web archive, or a document (PDF, office, email, ebook, CSV, markup) from any source (file, URL, stdin) to Markdown. Web pages fetched by URL are converted as HTML — script/style text is stripped and relative links are made absolute. Supports HTML/HTM/XHTML, MHTML/MHT (MIME archives saved by Chrome/Edge), .webarchive (Safari), and RSS/Atom feeds, detected from the content type and content itself rather than the file extension alone. For JavaScript-rendered or login-gated pages use browser_open_url instead.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -472,7 +472,7 @@ fn tool_definitions() -> Value {
                     },
                     "file_type": {
                         "type": "string",
-                        "description": "Optional: force the format — a code language, or 'html'/'mhtml'/'webarchive'/'rss' to override auto-detection"
+                        "description": "Optional: force the format — a code language, or a format such as 'html', 'mhtml', 'webarchive', 'rss', 'pdf', 'docx', 'csv' or 'rst' — to override auto-detection"
                     },
                     "timeout_seconds": {
                         "type": "integer",
@@ -1983,7 +1983,7 @@ async fn handle_call_tool(request: &JsonRpcRequest) -> JsonRpcResponse {
         }
         Some("list_directory_files") => handle_list_directory_files(&arguments),
         Some("get_file_summary") => handle_get_file_summary(&arguments),
-        Some("batch_convert_files") => handle_batch_convert_files(&arguments),
+        Some("batch_convert_files") => handle_batch_convert_files(&arguments).await,
         Some("search_files") => handle_search_files(&arguments),
         Some("get_recently_modified_files") => handle_get_recently_modified_files(&arguments),
         Some("get_vault_statistics") => handle_get_vault_statistics(&arguments),
@@ -2245,7 +2245,7 @@ fn handle_convert_file(args: &Value) -> Result<String, Box<dyn std::error::Error
 
     // Check if this is an HTML-like file
     let extension = path.extension().and_then(|ext| ext.to_str());
-    let is_html = matches!(extension, Some("html" | "htm" | "mhtml" | "webarchive"));
+    let is_html = extension.is_some_and(is_html_ext);
 
     // Large-file gate: refuse structured formats above the limit, stream
     // plain text/code with a single pre-sized buffer instead.
@@ -2342,6 +2342,14 @@ async fn handle_convert_from_source(args: &Value) -> Result<String, Box<dyn std:
         .and_then(|v| v.as_str())
         .ok_or_else(|| Box::new(ConversionError::MissingParameter("source".to_string())) as Box<dyn std::error::Error>)?;
 
+    let source = SourceType::from_string(source_str)
+        .map_err(|e| Box::new(ConversionError::ConversionFailed(e.to_string())) as Box<dyn std::error::Error>)?;
+    convert_source(source, args).await
+}
+
+/// Fetch one source and convert it, honouring the option flags in `args`.
+/// Shared by `convert_from_source` and `batch_convert_files`.
+async fn convert_source(source: SourceType, args: &Value) -> Result<String, Box<dyn std::error::Error>> {
     let explicit_file_type = args.get("file_type")
         .and_then(|v| v.as_str());
 
@@ -2387,10 +2395,6 @@ async fn handle_convert_from_source(args: &Value) -> Result<String, Box<dyn std:
         user_agent: args.get("user_agent").and_then(|v| v.as_str()).map(str::to_string),
     };
 
-    // Parse source
-    let source = SourceType::from_string(source_str)
-        .map_err(|e| Box::new(ConversionError::ConversionFailed(e.to_string())) as Box<dyn std::error::Error>)?;
-
     // Fetch as bytes: .webarchive is a binary plist, and any page may be
     // served in an encoding other than UTF-8.
     let fetched = web_source::fetch(&source, &fetch_options)
@@ -2402,7 +2406,7 @@ async fn handle_convert_from_source(args: &Value) -> Result<String, Box<dyn std:
     // RSS/Atom feeds route to the feed converter regardless of source.
     if format == SourceFormat::Feed {
         if let Ok(md) = feed_email_converter::feed_bytes_to_markdown(&fetched.bytes) {
-            return Ok(md);
+            return Ok(with_title(title, md));
         }
     }
 
@@ -2430,6 +2434,17 @@ async fn handle_convert_from_source(args: &Value) -> Result<String, Box<dyn std:
         }
         out.push_str(&convert_html_with_flags(&html, args)?);
         out
+    } else if let SourceFormat::Document(ext) = &format {
+        let md = match &source {
+            // Already on disk under the right extension: convert in place.
+            SourceType::FilePath(path) if has_extension(path, ext) => try_convert_binary_document(Path::new(path)),
+            _ => None,
+        };
+        let md = match md {
+            Some(converted) => converted?,
+            None => convert_document_bytes(ext, &fetched.bytes, fetched.charset.as_deref())?,
+        };
+        with_title(title, md)
     } else {
         // An explicit non-archive `file_type` is used verbatim; otherwise the
         // source path decides, so `.rs` fences as `rust` rather than `rs`.
@@ -2448,6 +2463,17 @@ async fn handle_convert_from_source(args: &Value) -> Result<String, Box<dyn std:
     }
 
     Ok(markdown)
+}
+
+fn with_title(title: Option<&str>, body: String) -> String {
+    prepend_filename_heading(title.unwrap_or(""), body)
+}
+
+fn has_extension(path: &str, ext: &str) -> bool {
+    Path::new(path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case(ext))
 }
 
 /// A document plus where it came from and what was archived with it. HTML has
@@ -2960,7 +2986,7 @@ fn handle_html_file_conversion(
     extract_blockquotes: bool,
 ) -> Result<String, Box<dyn std::error::Error>> {
     let path = Path::new(file_path);
-    let extension = path.extension().and_then(|ext| ext.to_str());
+    let extension = path.extension().and_then(|ext| ext.to_str()).map(str::to_ascii_lowercase);
 
     // Every branch reads bytes: a webarchive is a binary plist, an MHTML part
     // may be base64, and an HTML file may be in any charset.
@@ -2970,7 +2996,7 @@ fn handle_html_file_conversion(
         Box::new(ConversionError::ConversionFailed(e.to_string())) as Box<dyn std::error::Error>
     };
 
-    let mut html_content = match extension {
+    let mut html_content = match extension.as_deref() {
         Some("webarchive") => {
             webarchive_parser::parse_webarchive_document(&bytes).map_err(fail)?.html
         }
@@ -3136,7 +3162,7 @@ fn handle_get_file_summary(args: &Value) -> Result<String, Box<dyn std::error::E
     let content = std::fs::read_to_string(path)
         .map_err(|e| Box::new(ConversionError::IoError(e.to_string())) as Box<dyn std::error::Error>)?;
 
-    let is_html = matches!(extension, Some("html" | "htm" | "mhtml" | "webarchive"));
+    let is_html = extension.is_some_and(is_html_ext);
 
     let mut summary = String::new();
 
@@ -3214,7 +3240,7 @@ fn handle_get_file_summary(args: &Value) -> Result<String, Box<dyn std::error::E
     Ok(summary)
 }
 
-fn handle_batch_convert_files(args: &Value) -> Result<String, Box<dyn std::error::Error>> {
+async fn handle_batch_convert_files(args: &Value) -> Result<String, Box<dyn std::error::Error>> {
     let file_paths = args.get("file_paths")
         .and_then(|v| v.as_array())
         .ok_or_else(|| Box::new(ConversionError::MissingParameter("file_paths".to_string())) as Box<dyn std::error::Error>)?;
@@ -3227,107 +3253,27 @@ fn handle_batch_convert_files(args: &Value) -> Result<String, Box<dyn std::error
         return Err(Box::new(ConversionError::ConversionFailed("Maximum 10 files allowed".to_string())));
     }
 
-    let extract_metadata = args.get("extract_metadata")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
-
-    let convert_tables = args.get("convert_tables")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
-
-    let extract_images = args.get("extract_images")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
-
-    let image_format_str = args.get("image_format")
-        .and_then(|v| v.as_str())
-        .unwrap_or("link");
-
-    let image_format = ImageFormat::from_str(image_format_str)
-        .unwrap_or(ImageFormat::Link);
-
-    let extract_forms = args.get("extract_forms")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
-
-    let extract_links = args.get("extract_links")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
-
     let mut result = String::new();
 
     for (idx, path_val) in file_paths.iter().enumerate() {
-        if let Some(file_path) = path_val.as_str() {
-            // Add separator between files
-            if idx > 0 {
-                result.push_str("\n---\n\n");
+        let Some(file_path) = path_val.as_str() else { continue };
+
+        if idx > 0 {
+            // A rule directly under text would turn that text into a heading.
+            if !result.ends_with('\n') {
+                result.push('\n');
             }
+            result.push_str("\n---\n\n");
+        }
+        if let Some(filename) = Path::new(file_path).file_name().and_then(|n| n.to_str()) {
+            result.push_str(&format!("# {}\n\n", filename));
+        }
 
-            // Add filename header
-            let path = Path::new(file_path);
-            if let Some(filename) = path.file_name().and_then(|n| n.to_str()) {
-                result.push_str(&format!("# {}\n\n", filename));
-            }
-
-            // Binary/office documents: convert before the text read below.
-            if let Some(conv) = try_convert_binary_document(path) {
-                match conv {
-                    Ok(md) => result.push_str(&md),
-                    Err(e) => result.push_str(&format!("**Error converting file**: {}\n", e)),
-                }
-                continue;
-            }
-
-            // Convert file
-            let content = match std::fs::read_to_string(file_path) {
-                Ok(c) => c,
-                Err(e) => {
-                    result.push_str(&format!("**Error reading file**: {}\n", e));
-                    continue;
-                }
-            };
-
-            let extension = path.extension().and_then(|ext| ext.to_str());
-            let is_html = matches!(extension, Some("html" | "htm" | "mhtml" | "webarchive"));
-
-            let converted = if is_html && (extract_metadata || convert_tables || extract_forms || extract_images || extract_links) {
-                let mut html_content = content.clone();
-
-                if extract_links {
-                    if let Ok(links) = link_extractor::extract_links_from_html(&html_content) {
-                        if !links.is_empty() {
-                            result.push_str(&link_extractor::generate_link_summary(&links));
-                            result.push('\n');
-                        }
-                    }
-                }
-
-                if extract_forms {
-                    if let Ok((html, _)) = form_extractor::process_forms_in_html(&html_content) {
-                        html_content = html;
-                    }
-                }
-
-                if convert_tables {
-                    if let Ok(html) = table_converter::convert_tables_in_html(&html_content) {
-                        html_content = html;
-                    }
-                }
-
-                if extract_images {
-                    if let Ok(html) = image_extractor::process_images_in_html(&html_content, image_format) {
-                        html_content = html;
-                    }
-                }
-
-                html_to_markdown_with_options(&html_content, extract_metadata, false)
-                    .unwrap_or_else(|_| content.clone())
-            } else {
-                let language = detect_language(path);
-                convert_to_markdown_with_options(&content, if language.is_empty() { None } else { Some(&language) }, None, false)
-            };
-
-            result.push_str(&converted);
+        // Always a local path: this tool does not fetch URLs or read stdin.
+        // One bad file is reported in place instead of failing the batch.
+        match convert_source(SourceType::FilePath(file_path.to_string()), args).await {
+            Ok(md) => result.push_str(&md),
+            Err(e) => result.push_str(&format!("**Error converting file**: {}\n", e)),
         }
     }
 

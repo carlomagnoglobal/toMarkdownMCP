@@ -78,6 +78,9 @@ pub enum SourceFormat {
     Mhtml,
     Webarchive,
     Feed,
+    /// A document or markup format, named by its lowercase extension (`pdf`,
+    /// `docx`, `csv`, `eml`, `rst`, ...).
+    Document(String),
     /// Plain text or code, fenced with this language (may be empty).
     Code(String),
 }
@@ -282,7 +285,11 @@ pub fn detect_format(
         .or_else(|| source_extension(source));
 
     if let Some(format) = extension.as_deref().and_then(format_from_type_name) {
-        return format;
+        // Sites serve HTML pages at addresses that end like documents (a wiki
+        // article, a repository's file viewer), so believe a declared HTML type.
+        let html_page = matches!(format, SourceFormat::Document(_))
+            && fetched.mime.as_deref().and_then(format_from_mime) == Some(SourceFormat::Html);
+        return if html_page { SourceFormat::Html } else { format };
     }
 
     if let Some(format) = fetched.mime.as_deref().and_then(format_from_mime) {
@@ -321,13 +328,14 @@ fn extension_of(name: &str) -> Option<String> {
         .map(|e| e.to_ascii_lowercase())
 }
 
-/// Map an extension or an explicit `file_type` to an archive format.
+/// Map an extension or an explicit `file_type` to a convertible format.
 fn format_from_type_name(name: &str) -> Option<SourceFormat> {
     match name.trim().to_ascii_lowercase().as_str() {
         "html" | "htm" | "xhtml" => Some(SourceFormat::Html),
         "mhtml" | "mht" => Some(SourceFormat::Mhtml),
         "webarchive" => Some(SourceFormat::Webarchive),
         "rss" | "atom" | "feed" => Some(SourceFormat::Feed),
+        ext if is_structured_ext(Some(ext)) => Some(SourceFormat::Document(ext.to_string())),
         _ => None,
     }
 }
@@ -341,8 +349,27 @@ fn format_from_mime(mime: &str) -> Option<SourceFormat> {
         "application/rss+xml" | "application/atom+xml" | "application/feed+json" => {
             Some(SourceFormat::Feed)
         }
-        _ => None,
+        _ => document_ext_for_mime(mime).map(|ext| SourceFormat::Document(ext.to_string())),
     }
+}
+
+fn document_ext_for_mime(mime: &str) -> Option<&'static str> {
+    Some(match mime {
+        "application/pdf" => "pdf",
+        "application/msword" => "doc",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" => "docx",
+        "application/vnd.oasis.opendocument.text" => "odt",
+        "application/rtf" | "text/rtf" => "rtf",
+        "application/vnd.ms-excel" => "xls",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" => "xlsx",
+        "application/vnd.oasis.opendocument.spreadsheet" => "ods",
+        "text/csv" => "csv",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation" => "pptx",
+        "application/vnd.oasis.opendocument.presentation" => "odp",
+        "application/epub+zip" => "epub",
+        "application/x-mobipocket-ebook" => "mobi",
+        _ => return None,
+    })
 }
 
 /// Last-resort content sniffing, for sources that declare nothing useful —
@@ -351,6 +378,9 @@ fn sniff(bytes: &[u8]) -> Option<SourceFormat> {
     // Binary plists start with a fixed magic; XML plists say so in the DOCTYPE.
     if bytes.starts_with(b"bplist00") {
         return Some(SourceFormat::Webarchive);
+    }
+    if bytes.starts_with(b"%PDF-") {
+        return Some(SourceFormat::Document("pdf".to_string()));
     }
 
     let head_len = bytes.len().min(2048);
@@ -433,6 +463,29 @@ mod tests {
             let source = SourceType::FilePath(path.into());
             assert_eq!(detect_format(&source, &fetched(b"", None), None), expected, "{}", path);
         }
+    }
+
+    #[test]
+    fn documents_are_detected_by_extension_type_mime_and_magic() {
+        let doc = |ext: &str| SourceFormat::Document(ext.to_string());
+        let file = |p: &str| SourceType::FilePath(p.into());
+        assert_eq!(detect_format(&file("a.PDF"), &fetched(b"", None), None), doc("pdf"));
+        assert_eq!(detect_format(&file("a.rst"), &fetched(b"", None), None), doc("rst"));
+        assert_eq!(detect_format(&SourceType::Stdin, &fetched(b"PK", None), Some("docx")), doc("docx"));
+        assert_eq!(detect_format(&SourceType::Stdin, &fetched(b"%PDF-1.4", None), None), doc("pdf"));
+        let url = SourceType::Url("https://example.com/download".into());
+        assert_eq!(detect_format(&url, &fetched(b"", Some("application/pdf")), None), doc("pdf"));
+        // A language name still asks for a code fence.
+        assert_eq!(
+            detect_format(&file("a.rst"), &fetched(b"", None), Some("text")),
+            SourceFormat::Code("text".into())
+        );
+    }
+
+    #[test]
+    fn html_page_at_a_document_like_url_is_html() {
+        let url = SourceType::Url("https://example.com/blob/main/report.pdf".into());
+        assert_eq!(detect_format(&url, &fetched(b"<html>", Some("text/html")), None), SourceFormat::Html);
     }
 
     #[test]

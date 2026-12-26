@@ -132,3 +132,56 @@ fn directory_source_names_the_real_tool() {
         stderr
     );
 }
+
+#[test]
+fn convert_and_batch_handle_every_sample_format() {
+    let cases = [
+        ("examples/sample.pdf", "This is a text-based PDF"),
+        ("examples/sample.docx", "## Second Section"),
+        ("examples/sample.odt", "# Sample ODT"),
+        ("examples/sample.rtf", "Hello bold world."),
+        ("examples/sample.xlsx", "| Widget | 10 |"),
+        ("examples/sample.csv", "| Alice | 30 | NYC |"),
+        ("examples/sample.pptx", "## Slide 1"),
+        ("examples/sample.eml", "subject: Project Update"),
+        ("examples/sample.epub", "# Chapter 1"),
+        ("examples/sample.rss", "## Release 1.0"),
+        ("examples/sample.rst", "# Project Title"),
+        ("examples/sample.adoc", "# Guide"),
+        ("examples/sample.org", "# Tasks"),
+        ("examples/sample.tex", "# Introduction"),
+        ("examples/sample.wiki", "## Overview"),
+        ("examples/sample.html", "# Sample HTML Document"),
+        ("examples/sample.mhtml", "# Sample MHTML Page"),
+        ("examples/sample.webarchive", "# Sample Archived Webpage"),
+    ];
+    for (file, expected) in cases {
+        for command in ["convert", "batch"] {
+            let out = bin().args([command, file]).output().expect("binary runs");
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            assert!(out.status.success(), "{} {} failed", command, file);
+            assert!(stdout.contains(expected), "{} {}:\n{}", command, file, stdout);
+        }
+    }
+}
+
+#[test]
+fn document_title_and_stdin_type_are_honoured() {
+    let out = bin().args(["convert", "examples/sample.pdf", "--title", "Report"]).output().unwrap();
+    assert!(String::from_utf8_lossy(&out.stdout).starts_with("# Report\n"));
+
+    let docx = std::fs::File::open("examples/sample.docx").unwrap();
+    let out = bin().args(["convert", "-", "--type", "docx"]).stdin(docx).output().unwrap();
+    assert!(String::from_utf8_lossy(&out.stdout).contains("## Second Section"));
+}
+
+#[test]
+fn batch_reports_a_bad_file_and_keeps_going() {
+    let out = bin().args(["batch", "no-such-file.pdf", "examples/sample.pdf", "examples/test.py"]).output().unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success());
+    assert!(stdout.contains("**Error converting file**"), "{}", stdout);
+    assert!(stdout.contains("```python"), "{}", stdout);
+    // The separator must not turn the last line of a file into a heading.
+    assert!(!stdout.lines().zip(stdout.lines().skip(1)).any(|(a, b)| !a.is_empty() && b == "---"), "{}", stdout);
+}
