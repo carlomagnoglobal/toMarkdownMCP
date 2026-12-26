@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>to_markdown_mcp 0.4.0 manual</title>
+<title>to_markdown_mcp 0.5.0 manual</title>
 <style>
 :root{color-scheme:light dark;--bg:#fff;--fg:#1f2328;--dim:#59636e;--line:#d8dee4;--soft:#f5f7f9;--accent:#0b62c4}
 @media(prefers-color-scheme:dark){:root{--bg:#0f1419;--fg:#dde3ea;--dim:#96a1ad;--line:#2b333c;--soft:#182028;--accent:#71b0ff}}
@@ -81,7 +81,7 @@ td code{overflow-wrap:normal}
 </nav>
 <main>
 <h1>to_markdown_mcp</h1>
-<p class="meta">Manual for version 0.4.0, 2026-12-15</p>
+<p class="meta">Manual for version 0.5.0, 2026-12-25</p>
 <h2 id="name">Name</h2>
 <p>to_markdown_mcp - convert documents, web pages and code to Markdown; MCP server and vault viewer</p>
 <h2 id="synopsis">Synopsis</h2>
@@ -103,7 +103,7 @@ to_markdown_mcp help [COMMAND]
 <p>Started by hand with no subcommand, the program appears to hang: it is waiting for JSON-RPC messages. Press Ctrl+D to end it.</p>
 <h2 id="options">Options</h2>
 <ul>
-<li><code>--base-dir DIR</code> — Set a default directory for MCP tool calls and for <code>tui</code>. Repeat the option, or separate directories with commas, to give several; the first is the primary one. A leading <code>~/</code> is expanded. A directory that does not exist produces a warning and is kept. See <em>Base directories</em> below. The option is accepted by every subcommand, but <code>convert</code>, <code>batch</code> and <code>search</code> ignore it.</li>
+<li><code>--base-dir DIR</code> — Set a default directory for input files. Repeat the option, or separate directories with commas, to give several; the first is the primary one. A leading <code>~/</code> is expanded. A directory that does not exist produces a warning and is kept. See <em>Base directories</em> below.</li>
 <li><code>-h</code>, <code>--help</code> — Print help. After a subcommand, print help for that subcommand.</li>
 <li><code>-V</code>, <code>--version</code> — Print the version.</li>
 </ul>
@@ -125,9 +125,9 @@ to_markdown_mcp help [COMMAND]
 </ul>
 <p>A file that cannot be converted is reported inside the output, and the exit status is still 0. More than 10 files is an error.</p>
 <h3 id="search">search</h3>
-<p>Search the text of supported files under a directory, best matches first. PDF, office and similar files are converted before searching; HTML is searched as source. Case is ignored, and a file matches if it contains any of the words in <code>QUERY</code>, even inside longer words. Each result shows the path, a score and a snippet.</p>
+<p>Search the text of supported files under a directory, best matches first. Files are converted before searching, so web pages match on their visible text. Case is ignored, and a file matches if it contains any of the words in <code>QUERY</code>, even inside longer words. Each result shows the path, a score and a snippet.</p>
 <ul>
-<li><code>--dir DIR</code> — Directory to search, including subdirectories. Default: the current directory.</li>
+<li><code>--dir DIR</code> — Directory to search, including subdirectories. Default: the first <code>--base-dir</code>, or the current directory.</li>
 <li><code>--max-results N</code> — Maximum number of results. Default: 10.</li>
 </ul>
 <p>Finding nothing is not an error; the exit status is 0.</p>
@@ -228,10 +228,11 @@ to_markdown_mcp help [COMMAND]
 <pre><code class="language-sh">claude mcp add toMarkdown -- /path/to/to_markdown_mcp --base-dir /path/to/your/vault
 </code></pre>
 <h3 id="base-directories">Base directories</h3>
-<p>With <code>--base-dir</code> set, tool calls behave as follows:</p>
+<p>With <code>--base-dir</code> set, input paths on the command line and in tool calls behave as follows:</p>
 <ul>
 <li>A relative path resolves to the first base directory in which it exists, or to the primary one if it exists in none.</li>
-<li><code>vault_path</code> and <code>directory</code> may be omitted and default to the primary base directory.</li>
+<li>In tool calls, <code>vault_path</code> and <code>directory</code> may be omitted and default to the primary base directory.</li>
+<li>The output file given with <code>-o</code> is not affected; it is relative to the current directory.</li>
 <li>Absolute paths are used as given. A base directory is a default, <strong>not a sandbox</strong>: tools can still read, change and delete files elsewhere.</li>
 </ul>
 <h3 id="resources-and-prompts">Resources and prompts</h3>

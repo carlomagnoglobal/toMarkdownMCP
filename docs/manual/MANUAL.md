@@ -2,7 +2,7 @@
 
 # to_markdown_mcp manual
 
-Version 0.4.0, 2026-12-15
+Version 0.5.0, 2026-12-25
 
 **Contents**
 
@@ -72,7 +72,7 @@ Started by hand with no subcommand, the program appears to hang: it is waiting f
 
 ## Options
 
-- `--base-dir DIR` — Set a default directory for MCP tool calls and for `tui`. Repeat the option, or separate directories with commas, to give several; the first is the primary one. A leading `~/` is expanded. A directory that does not exist produces a warning and is kept. See *Base directories* below. The option is accepted by every subcommand, but `convert`, `batch` and `search` ignore it.
+- `--base-dir DIR` — Set a default directory for input files. Repeat the option, or separate directories with commas, to give several; the first is the primary one. A leading `~/` is expanded. A directory that does not exist produces a warning and is kept. See *Base directories* below.
 - `-h`, `--help` — Print help. After a subcommand, print help for that subcommand.
 - `-V`, `--version` — Print the version.
 
@@ -101,9 +101,9 @@ A file that cannot be converted is reported inside the output, and the exit stat
 
 ### search
 
-Search the text of supported files under a directory, best matches first. PDF, office and similar files are converted before searching; HTML is searched as source. Case is ignored, and a file matches if it contains any of the words in `QUERY`, even inside longer words. Each result shows the path, a score and a snippet.
+Search the text of supported files under a directory, best matches first. Files are converted before searching, so web pages match on their visible text. Case is ignored, and a file matches if it contains any of the words in `QUERY`, even inside longer words. Each result shows the path, a score and a snippet.
 
-- `--dir DIR` — Directory to search, including subdirectories. Default: the current directory.
+- `--dir DIR` — Directory to search, including subdirectories. Default: the first `--base-dir`, or the current directory.
 - `--max-results N` — Maximum number of results. Default: 10.
 
 Finding nothing is not an error; the exit status is 0.
@@ -190,10 +190,11 @@ claude mcp add toMarkdown -- /path/to/to_markdown_mcp --base-dir /path/to/your/v
 
 ### Base directories
 
-With `--base-dir` set, tool calls behave as follows:
+With `--base-dir` set, input paths on the command line and in tool calls behave as follows:
 
 - A relative path resolves to the first base directory in which it exists, or to the primary one if it exists in none.
-- `vault_path` and `directory` may be omitted and default to the primary base directory.
+- In tool calls, `vault_path` and `directory` may be omitted and default to the primary base directory.
+- The output file given with `-o` is not affected; it is relative to the current directory.
 - Absolute paths are used as given. A base directory is a default, **not a sandbox**: tools can still read, change and delete files elsewhere.
 
 ### Resources and prompts

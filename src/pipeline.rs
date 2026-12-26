@@ -5,7 +5,10 @@
 use std::path::Path;
 
 use crate::error::ConversionError;
-use crate::{document_converter, feed_email_converter, markup_converter, office_converter};
+use crate::{
+    document_converter, feed_email_converter, html_converter, markup_converter, mhtml_parser,
+    office_converter, webarchive_parser,
+};
 
 /// Above this size, structured formats are refused (their parsers hold the
 /// whole transformed document in memory, typically several times the input)
@@ -66,7 +69,7 @@ pub fn try_convert_binary_document(path: &Path) -> Option<Result<String, Box<dyn
 /// whose extension does not match their format.
 pub fn convert_document_bytes(ext: &str, bytes: &[u8], charset: Option<&str>) -> Result<String, Box<dyn std::error::Error>> {
     if markup_converter::is_markup_extension(ext) {
-        let text = crate::html_converter::decode_text_bytes(bytes, charset);
+        let text = html_converter::decode_text_bytes(bytes, charset);
         return Ok(markup_converter::convert_markup(ext, &text));
     }
 
@@ -96,8 +99,23 @@ fn write_new_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     options.open(path)?.write_all(bytes)
 }
 
+fn convert_web_page(path: &Path, ext: &str) -> Result<String, Box<dyn std::error::Error>> {
+    let bytes = std::fs::read(path)
+        .map_err(|e| Box::new(ConversionError::IoError(e.to_string())) as Box<dyn std::error::Error>)?;
+    let html = match ext.to_ascii_lowercase().as_str() {
+        "webarchive" => webarchive_parser::parse_webarchive_document(&bytes).map(|d| d.html),
+        "mhtml" | "mht" => mhtml_parser::extract_html_from_mhtml(&bytes),
+        _ => Ok(html_converter::decode_html_bytes(&bytes, None)),
+    };
+    html.and_then(|h| {
+        html_converter::html_to_markdown_with_options(&html_converter::strip_non_content_tags(&h), false, false)
+    })
+    .map_err(|e| Box::new(ConversionError::ConversionFailed(e.to_string())) as Box<dyn std::error::Error>)
+}
+
 /// Convert any supported file to Markdown/plain text for RAG/analysis and
-/// viewing. Code/text files are returned as-is (no code fence).
+/// viewing. Code/text files are returned as-is (no code fence); web pages lose
+/// their scripts and styles, so only what a reader would see is indexed.
 pub fn convert_any_to_markdown(path: &Path) -> Result<String, Box<dyn std::error::Error>> {
     let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
     if size > LARGE_FILE_BYTES && is_structured_ext(path.extension().and_then(|e| e.to_str())) {
@@ -105,6 +123,9 @@ pub fn convert_any_to_markdown(path: &Path) -> Result<String, Box<dyn std::error
     }
     if let Some(conv) = try_convert_binary_document(path) {
         return conv;
+    }
+    if let Some(ext) = path.extension().and_then(|e| e.to_str()).filter(|e| is_html_ext(e)) {
+        return convert_web_page(path, ext);
     }
     let content = std::fs::read_to_string(path)
         .map_err(|e| Box::new(ConversionError::IoError(e.to_string())) as Box<dyn std::error::Error>)?;

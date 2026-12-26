@@ -132,9 +132,16 @@ pub struct FileEntry {
     pub chunks: Vec<ChunkEmbedding>,
 }
 
+/// Bump when converting an unchanged file yields different text, so that stored
+/// chunks are rebuilt. 1: web pages are indexed as Markdown, not as source.
+const INDEX_FORMAT: u32 = 1;
+
 /// On-disk chunk-embedding index for one directory.
 #[derive(Serialize, Deserialize, Default)]
 pub struct VectorIndex {
+    /// `INDEX_FORMAT` at the time of writing; 0 in indexes that predate it.
+    #[serde(default)]
+    pub format: u32,
     pub model: String,
     pub files: BTreeMap<String, FileEntry>,
 }
@@ -179,9 +186,10 @@ impl VectorIndex {
         embedder: &mut dyn Embedder,
         read: impl Fn(&Path) -> Option<String>,
     ) -> Result<usize> {
-        if self.model != embedder.model_id() {
-            // Different model: every stored vector is stale.
+        if self.model != embedder.model_id() || self.format != INDEX_FORMAT {
+            // Different model or conversion: every stored vector is stale.
             self.files.clear();
+            self.format = INDEX_FORMAT;
             self.model = embedder.model_id().to_string();
         }
         let mut refreshed = 0;
@@ -256,6 +264,18 @@ impl VectorIndex {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn index_from_an_older_format_is_rebuilt() {
+        let old = r#"{"model":"hash-bow-512","files":{"a.html":{"mtime_secs":0,"chunks":[]}}}"#;
+        let mut index: VectorIndex = serde_json::from_str(old).unwrap();
+        // The path does not exist, so its mtime also reads as 0: only the
+        // format difference can trigger the rebuild.
+        let sources = [PathBuf::from("a.html")];
+        let read = |_: &Path| Some("text".to_string());
+        assert_eq!(index.update(&sources, &mut HashEmbedder, read).unwrap(), 1);
+        assert_eq!(index.update(&sources, &mut HashEmbedder, read).unwrap(), 0);
+    }
 
     #[test]
     fn hash_embedder_is_deterministic_and_normalized() {
