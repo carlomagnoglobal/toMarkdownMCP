@@ -151,7 +151,7 @@ wiki, mediawiki, rst, adoc, asciidoc, org, tex, latex, textile
 T}
 .TE
 .PP
-Any other text, including source code and Markdown itself, is placed unchanged in a code block, labelled with its language when that is recognised. Scanned PDFs without a text layer cannot be converted, and old \fBppt\fP files are not supported; both produce a note saying so.
+Any other text, including source code and Markdown itself, is placed unchanged in a code block, labelled with its language when that is recognised. Scanned PDFs without a text layer, password-protected or pre-1997 \fBdoc\fP files, and \fBppt\fP files cannot be converted; each produces a note saying so. From \fBdoc\fP files, text and tables are kept but headings and other styling are not.
 .PP
 The format is taken from the file extension. For a URL, the type declared by the server is also used. Standard input has neither: HTML, saved web pages, feeds and PDF are recognised from their content, and any other format must be named with \fB\-\-type\fP.
 .SH "VIEWER KEYS"

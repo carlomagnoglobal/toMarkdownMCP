@@ -277,6 +277,9 @@ fn odp_content_to_markdown(xml: &str) -> String {
             Ok(Event::Start(e)) => match e.name().local_name().as_ref() {
                 "page" => {
                     slide += 1;
+                    if slide > 1 {
+                        out.push('\n');
+                    }
                     out.push_str(&format!("## Slide {}\n\n", slide));
                 }
                 "p" | "span" => {

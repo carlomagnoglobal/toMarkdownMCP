@@ -1385,8 +1385,8 @@ mod tests {
         let d = build_display(&doc, 20, 2, true, None, &Theme::dark());
         // Cursor (logical line 2) spans multiple display rows, all mapped to 2.
         assert!(d.cursor_row_end > d.cursor_row_start);
-        for r in d.cursor_row_start..=d.cursor_row_end {
-            assert_eq!(d.row_logical[r], 2);
+        for logical in &d.row_logical[d.cursor_row_start..=d.cursor_row_end] {
+            assert_eq!(*logical, 2);
         }
         // Rows and map stay in sync.
         assert_eq!(d.rows.len(), d.row_logical.len());

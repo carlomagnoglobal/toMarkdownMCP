@@ -459,18 +459,24 @@ fn strip_rtf(input: &str) -> String {
 // ----------------------------------------------------------------------------
 
 fn convert_doc(path: &Path) -> Result<String> {
-    // Legacy binary .doc (OLE compound file) has no reliable pure-Rust parser.
-    // Best effort: pull ASCII/UTF-8 runs out of the binary so at least the body
-    // text is recoverable; otherwise return a clear fallback note.
+    let reason = match crate::doc_parser::extract_text(path) {
+        Ok(text) if !text.is_empty() => return Ok(text),
+        Ok(_) => "it contains no text".to_string(),
+        Err(e) => e.to_string(),
+    };
+    // Older than Word 97, damaged, or not a Word file at all: salvage what
+    // plain text there is.
     let bytes = std::fs::read(path)
         .map_err(|e| anyhow!("Failed to read DOC file: {}", e))?;
-    let text = extract_printable_runs(&bytes);
-    let normalized = normalize_text(&text);
-    if normalized.trim().len() < 20 {
-        return Ok("> **Note:** This legacy `.doc` file could not be reliably parsed. Please convert it \
-             to `.docx` and try again (legacy OLE `.doc` is only best-effort supported).".to_string());
+    let is_ole = bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]);
+    let salvaged = normalize_text(&extract_printable_runs(&bytes));
+    if is_ole || salvaged.len() < 20 {
+        return Ok(format!(
+            "> **Note:** This `.doc` file could not be read: {}. Please convert it to `.docx` and try again.",
+            reason
+        ));
     }
-    Ok(normalized)
+    Ok(salvaged)
 }
 
 /// Extract runs of printable text (length >= 4) from arbitrary bytes.

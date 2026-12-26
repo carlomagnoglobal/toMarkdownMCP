@@ -197,9 +197,10 @@ fn convert_epub(path: &Path) -> Result<String> {
 fn convert_mobi(path: &Path) -> Result<String> {
     use mobi::Mobi;
 
-    let m = Mobi::from_path(path).map_err(|e| anyhow!("Failed to open MOBI: {}", e))?;
+    let bytes = std::fs::read(path).map_err(|e| anyhow!("Failed to open MOBI: {}", e))?;
+    let m = Mobi::new(&bytes).map_err(|e| anyhow!("Failed to open MOBI: {}", e))?;
     let title = m.title();
-    let content = m.content_as_string_lossy();
+    let content = crate::mobi_text::extract_html(&bytes).map_err(|e| anyhow!("Failed to read MOBI: {}", e))?;
 
     let mut out = String::new();
     if !title.is_empty() {
@@ -208,7 +209,7 @@ fn convert_mobi(path: &Path) -> Result<String> {
     // MOBI content is typically HTML.
     let md = html_to_md(&content);
     if md.trim().is_empty() {
-        out.push_str("_(no readable content in MOBI; it may be DRM-protected)_\n");
+        out.push_str("_(no readable content in MOBI)_\n");
     } else {
         out.push_str(&md);
         out.push('\n');

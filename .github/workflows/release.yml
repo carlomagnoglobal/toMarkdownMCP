@@ -45,15 +45,16 @@ jobs:
       - name: Package (unix)
         if: runner.os != 'Windows'
         run: |
+          cp docs/manual/to_markdown_mcp.1 target/${{ matrix.target }}/release/
           cd target/${{ matrix.target }}/release
-          tar -czf $BINARY-${{ github.ref_name }}-${{ matrix.label }}.tar.gz $BINARY
+          tar -czf $BINARY-${{ github.ref_name }}-${{ matrix.label }}.tar.gz $BINARY $BINARY.1
           mv $BINARY-${{ github.ref_name }}-${{ matrix.label }}.tar.gz $GITHUB_WORKSPACE/
 
       - name: Package (windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          Compress-Archive -Path "target/${{ matrix.target }}/release/$env:BINARY.exe" `
+          Compress-Archive -Path "target/${{ matrix.target }}/release/$env:BINARY.exe", "docs/manual/manual.html" `
             -DestinationPath "$env:BINARY-${{ github.ref_name }}-${{ matrix.label }}.zip"
 
       - name: Attach to release

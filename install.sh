@@ -9,6 +9,7 @@ REPO="carlomagnoglobal/toMarkdownMCP"
 GITHUB_API="https://api.github.com/repos/$REPO"
 BINARY="to_markdown_mcp"
 INSTALL_DIR="${INSTALL_DIR:-$HOME/.local/bin}"
+MAN_DIR="${MAN_DIR:-$HOME/.local/share/man/man1}"
 
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
@@ -42,6 +43,13 @@ case "$OS" in
         ;;
 esac
 
+# Best effort: older releases have no man page, and it is not worth failing for.
+install_man_page() {
+    [ -f "$1" ] || return 0
+    mkdir -p "$MAN_DIR" && install -m 644 "$1" "$MAN_DIR/$BINARY.1" \
+        || warn "Could not install the man page to $MAN_DIR"
+}
+
 download_release() {
     info "Looking up latest release of $REPO ..."
     URL=$(curl -fsSL "$GITHUB_API/releases/latest" \
@@ -57,6 +65,7 @@ download_release() {
 
     mkdir -p "$INSTALL_DIR"
     install -m 755 "$TMP/$BINARY" "$INSTALL_DIR/$BINARY"
+    install_man_page "$TMP/$BINARY.1"
 
     # macOS quarantine flag on downloaded binaries
     if [ "$OS" = "Darwin" ] && command -v xattr >/dev/null; then
@@ -73,6 +82,7 @@ build_from_source() {
     (cd "$TMP/src" && cargo build --release)
     mkdir -p "$INSTALL_DIR"
     install -m 755 "$TMP/src/target/release/$BINARY" "$INSTALL_DIR/$BINARY"
+    install_man_page "$TMP/src/docs/manual/$BINARY.1"
     rm -rf "$TMP"
 }
 
