@@ -151,6 +151,12 @@ fn convert_and_batch_handle_every_sample_format() {
         ("examples/sample.org", "# Tasks"),
         ("examples/sample.tex", "# Introduction"),
         ("examples/sample.wiki", "## Overview"),
+        ("examples/sample.doc", "Accents survive: café, naïve, 10 €."),
+        ("examples/sample.xls", "| Widget | 10 | 2.5 |"),
+        ("examples/sample.ods", "| Widget | 10 | 2.5 |"),
+        ("examples/sample.odp", "- Goals and timeline\n\n## Slide 2"),
+        ("examples/sample.msg", "This message is created by Aspose.Email"),
+        ("examples/sample.mobi", "This is the first chapter of a sample MOBI book."),
         ("examples/sample.html", "# Sample HTML Document"),
         ("examples/sample.mhtml", "# Sample MHTML Page"),
         ("examples/sample.webarchive", "# Sample Archived Webpage"),
@@ -216,5 +222,21 @@ fn search_reads_web_pages_as_text_not_source() {
     assert!(!search("doctype").contains("## examples/sample.html"), "markup must not match");
     for file in ["sample.html", "sample.mhtml", "sample.webarchive"] {
         assert!(search("sample").contains(&format!("examples{}{}", std::path::MAIN_SEPARATOR, file)), "{}", file);
+    }
+}
+
+#[test]
+fn mobi_is_read_to_the_end_and_no_further() {
+    let md = convert("examples/sample.mobi");
+    let ending = md.split("The story ends here.").nth(1).expect("the last chapter is missing");
+    assert!(!ending.contains(|c: char| c.is_alphanumeric() || c == '\u{FFFD}'), "junk: {:?}", ending);
+    assert!(!md.contains('\u{FFFD}'), "broken characters");
+}
+
+#[test]
+fn doc_keeps_tables_and_every_paragraph() {
+    let md = convert("examples/sample.doc");
+    for text in ["Item | Count", "Widget | 10", "The last paragraph is here."] {
+        assert!(md.contains(text), "{} missing:\n{}", text, md);
     }
 }

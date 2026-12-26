@@ -183,7 +183,7 @@ to_markdown_mcp help [COMMAND]
 </tr>
 </tbody>
 </table></div>
-<p>Any other text, including source code and Markdown itself, is placed unchanged in a code block, labelled with its language when that is recognised. Scanned PDFs without a text layer cannot be converted, and old <code>ppt</code> files are not supported; both produce a note saying so.</p>
+<p>Any other text, including source code and Markdown itself, is placed unchanged in a code block, labelled with its language when that is recognised. Scanned PDFs without a text layer, password-protected or pre-1997 <code>doc</code> files, and <code>ppt</code> files cannot be converted; each produces a note saying so. From <code>doc</code> files, text and tables are kept but headings and other styling are not.</p>
 <p>The format is taken from the file extension. For a URL, the type declared by the server is also used. Standard input has neither: HTML, saved web pages, feeds and PDF are recognised from their content, and any other format must be named with <code>--type</code>.</p>
 <h2 id="viewer-keys">Viewer keys</h2>
 <h3 id="moving">Moving</h3>

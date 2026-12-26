@@ -132,7 +132,7 @@ Open the viewer on `PATH`, which may be a directory or a file. The default is th
 | Ebooks | epub, mobi, azw, azw3 |
 | Markup | wiki, mediawiki, rst, adoc, asciidoc, org, tex, latex, textile |
 
-Any other text, including source code and Markdown itself, is placed unchanged in a code block, labelled with its language when that is recognised. Scanned PDFs without a text layer cannot be converted, and old `ppt` files are not supported; both produce a note saying so.
+Any other text, including source code and Markdown itself, is placed unchanged in a code block, labelled with its language when that is recognised. Scanned PDFs without a text layer, password-protected or pre-1997 `doc` files, and `ppt` files cannot be converted; each produces a note saying so. From `doc` files, text and tables are kept but headings and other styling are not.
 
 The format is taken from the file extension. For a URL, the type declared by the server is also used. Standard input has neither: HTML, saved web pages, feeds and PDF are recognised from their content, and any other format must be named with `--type`.
 
