@@ -185,3 +185,36 @@ fn batch_reports_a_bad_file_and_keeps_going() {
     // The separator must not turn the last line of a file into a heading.
     assert!(!stdout.lines().zip(stdout.lines().skip(1)).any(|(a, b)| !a.is_empty() && b == "---"), "{}", stdout);
 }
+
+#[test]
+fn base_dir_applies_to_convert_batch_and_search() {
+    let run = |args: &[&str]| {
+        let out = bin()
+            .current_dir(std::env::temp_dir())
+            .args(["--base-dir", concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures")])
+            .args(["--base-dir", concat!(env!("CARGO_MANIFEST_DIR"), "/examples")])
+            .args(args)
+            .output()
+            .expect("binary runs");
+        assert!(out.status.success(), "{:?}: {}", args, String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    // Found in the second base directory.
+    assert!(run(&["convert", "sample.pdf"]).contains("This is a text-based PDF"));
+    assert!(run(&["batch", "sample.csv"]).contains("| Alice | 30 | NYC |"));
+    // No --dir: the first one. A relative --dir resolves like any other path.
+    assert!(run(&["search", "Alpha"]).contains("Note A.md"));
+    assert!(run(&["search", "Alpha", "--dir", "mini_vault"]).contains("Note A.md"));
+}
+
+#[test]
+fn search_reads_web_pages_as_text_not_source() {
+    let search = |query: &str| {
+        let out = bin().args(["search", query, "--dir", "examples", "--max-results", "50"]).output().unwrap();
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    assert!(!search("doctype").contains("## examples/sample.html"), "markup must not match");
+    for file in ["sample.html", "sample.mhtml", "sample.webarchive"] {
+        assert!(search("sample").contains(&format!("examples{}{}", std::path::MAIN_SEPARATOR, file)), "{}", file);
+    }
+}

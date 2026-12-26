@@ -9,7 +9,7 @@ uninlined_format_args = "allow"
 
 [package]
 name = "to_markdown_mcp"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
 rust-version = "1.98"
 description = "MCP server converting anything to Markdown — documents, office files, live web pages (Chromium), Obsidian vaults — plus RAG tools and token analytics. Includes a terminal Markdown viewer."

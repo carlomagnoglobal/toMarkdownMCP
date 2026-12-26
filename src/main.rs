@@ -105,9 +105,9 @@ fn set_base_dirs(values: &[String]) {
 )]
 struct Cli {
     /// Default vault/base directory. Repeatable (or comma-separated) for
-    /// multiple vaults; the first is the primary default. Relative tool paths
-    /// resolve against these directories, and vault_path/directory parameters
-    /// may be omitted in tool calls.
+    /// multiple vaults; the first is the primary default. Relative input paths
+    /// resolve against these directories, on the command line and in tool
+    /// calls, where vault_path/directory may also be omitted.
     #[arg(long = "base-dir", global = true, value_delimiter = ',', value_name = "DIR")]
     base_dir: Vec<String>,
 
@@ -151,9 +151,9 @@ enum CliCommand {
     Search {
         /// Search terms
         query: String,
-        /// Directory to search (recursive)
-        #[arg(long, default_value = ".", value_name = "DIR")]
-        dir: String,
+        /// Directory to search (recursive) [default: first --base-dir, or .]
+        #[arg(long, value_name = "DIR")]
+        dir: Option<String>,
         /// Maximum number of results
         #[arg(long, default_value_t = 10)]
         max_results: u32,
@@ -204,16 +204,22 @@ async fn main() -> Result<()> {
             if let Some(t) = title {
                 args["title"] = json!(t);
             }
+            apply_base_dirs(&mut args);
             let md = handle_convert_from_source(&args).await.map_err(cli_err)?;
             return emit(output.as_deref(), &md);
         }
         Some(CliCommand::Batch { files, output }) => {
-            let args = json!({"file_paths": files});
+            let mut args = json!({"file_paths": files});
+            apply_base_dirs(&mut args);
             let md = handle_batch_convert_files(&args).await.map_err(cli_err)?;
             return emit(output.as_deref(), &md);
         }
         Some(CliCommand::Search { query, dir, max_results }) => {
-            let args = json!({"query": query, "directory": dir, "max_results": max_results});
+            let mut args = json!({"query": query, "max_results": max_results});
+            if let Some(dir) = dir {
+                args["directory"] = json!(dir);
+            }
+            apply_base_dirs(&mut args);
             let result = handle_search_content(&args).map_err(cli_err)?;
             println!("{}", result);
             return Ok(());
