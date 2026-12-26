@@ -29,10 +29,16 @@ printf '%s\n' '{"jsonrpc":"2.0","id":"1","method":"tools/list","params":{}}' \
   | python3 -c "import json,sys; json.dump({'tools': json.load(sys.stdin)['result']['tools']}, open('docs/mcp_functions/MCP_TOOL_SCHEMA.json','w'), indent=2)"
 ```
 
+Rebuild the manual (it carries the version, date and tool reference; needs `pip install markdown-it-py`):
+
+```bash
+python3 docs/manual/build.py
+```
+
 ## 2. Commit, tag, push
 
 ```bash
-git add Cargo.toml CHANGELOG.md docs/mcp_functions/MCP_TOOL_SCHEMA.json   # explicit paths
+git add Cargo.toml CHANGELOG.md docs/mcp_functions/MCP_TOOL_SCHEMA.json docs/manual   # explicit paths
 git commit -m "Release vX.Y.Z"
 git tag -a vX.Y.Z -m "vX.Y.Z"
 git push origin main vX.Y.Z

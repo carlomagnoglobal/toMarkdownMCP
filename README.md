@@ -158,6 +158,9 @@ With `--base-dir` set, the server also exposes the vault files as **MCP resource
 
 ## Documentation
 
+**Manual**: [Markdown](docs/manual/MANUAL.md) · [HTML](docs/manual/manual.html) ·
+man page: `man -l docs/manual/to_markdown_mcp.1`
+
 **Guides**: [GETTING_STARTED.md](docs/guides/GETTING_STARTED.md) · [QUICK_START.md](docs/guides/QUICK_START.md) ·
 [INSTALL.md](docs/guides/INSTALL.md) · [USAGE.md](docs/guides/USAGE.md) · [DEPLOYMENT.md](docs/deployment/DEPLOYMENT.md) ·
 [RELEASE.md](docs/deployment/RELEASE.md) · [CHANGELOG.md](CHANGELOG.md) · [ROADMAP.md](docs/planning/ROADMAP.md)
